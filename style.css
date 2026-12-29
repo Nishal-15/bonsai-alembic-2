@@ -450,6 +450,83 @@ body {
   background: rgba(41, 70, 56, 0.95);
 }
 
+.collection-tracker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.flask-stat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(18, 32, 26, 0.85);
+  border: 1px solid rgba(154, 198, 158, 0.22);
+  font-size: 0.72rem;
+}
+
+.flask-stat.complete {
+  border-color: var(--accent-gold);
+}
+
+.flask-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.flask-dot.jade { background: #74e09e; }
+.flask-dot.amber { background: #e8ae5c; }
+.flask-dot.blossom { background: #e890b6; }
+
+.flask-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.flask-count {
+  color: var(--text-main);
+  font-weight: 700;
+  min-width: 28px;
+  text-align: right;
+}
+
+.flask-bar {
+  width: 38px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.flask-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 180ms ease;
+}
+
+.flask-fill.jade { background: #74e09e; }
+.flask-fill.amber { background: #e8ae5c; }
+.flask-fill.blossom { background: #e890b6; }
+
+.harvest-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(116, 224, 158, 0.18);
+  border: 1px solid #8cd49e;
+  color: #b4f2c8;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.harvest-badge[hidden] {
+  display: none;
+}
+
 .stage-banner {
   align-self: center;
   padding: 8px 16px;
