@@ -862,22 +862,26 @@ const alembicMachine = {
         glowColor: 'rgba(226, 134, 174, 0.48)',
       },
     },
-    selectRoute(routeKey) {
-      this.selectedRoute = routeKey;
-      const allPipes = Object.values(this.pipes);
-      if (routeKey === 'all') {
-        for (const pipe of allPipes) pipe.active = true;
-        return;
-      }
-      const targetIds = new Set(this.routes[routeKey]?.pipeIds || []);
-      for (const pipe of allPipes) {
-        pipe.active = targetIds.has(pipe.id);
-      }
+    updateVaporRoutes() {
+      const sw = alembicMachine.switches.items;
+      const mainOn = sw.find((s) => s.id === 'main')?.active ?? true;
+      const jadeOn = sw.find((s) => s.id === 'jade')?.active ?? true;
+      const amberOn = sw.find((s) => s.id === 'amber')?.active ?? true;
+      const blossomOn = sw.find((s) => s.id === 'blossom')?.active ?? true;
+
+      this.pipes.riser.active = mainOn;
+      this.pipes.condenserFeed.active = jadeOn || amberOn;
+      this.pipes.condenserOut.active = jadeOn || amberOn;
+      this.pipes.jadeDrop.active = jadeOn;
+      this.pipes.amberSpan.active = amberOn;
+      this.pipes.amberDrop.active = amberOn;
+      this.pipes.bypassRiser.active = blossomOn;
+      this.pipes.bypassSpan.active = blossomOn;
+      this.pipes.bypassDrop.active = blossomOn;
     },
     isRouteFlowing(routeKey) {
       const route = this.routes[routeKey];
       if (!route) return false;
-      if (this.selectedRoute !== 'all' && this.selectedRoute !== routeKey) return false;
       return route.pipeIds.every((id) => this.pipes[id]?.active);
     },
     getRoutePoints(routeKey) {
@@ -938,43 +942,73 @@ const alembicMachine = {
         context.fill();
       }
 
-      // Draw interactive valves on pipes
-      for (const pipe of pipeList) {
-        if (!pipe.hasValve) continue;
-        const pos = this.getValvePosition(pipe);
-        const isHovered = this.hoveredPipeId === pipe.id;
+      context.restore();
+    },
+  },
+
+  switches: {
+    hoveredId: null,
+    focusedIndex: 0,
+    items: [
+      { id: 'main', key: '1', label: 'Main', x: 648, y: 418, active: true },
+      { id: 'jade', key: '2', label: 'Jade', x: 786, y: 438, active: true },
+      { id: 'amber', key: '3', label: 'Amber', x: 820, y: 438, active: true },
+      { id: 'blossom', key: '4', label: 'Bypass', x: 750, y: 356, active: true },
+    ],
+    toggle(id) {
+      const sw = this.items.find((item) => item.id === id);
+      if (!sw) return null;
+      sw.active = !sw.active;
+      alembicMachine.pipeNetwork.updateVaporRoutes();
+      syncSwitchButtonsUI();
+      return sw;
+    },
+    draw(context, t, glowEnabled) {
+      context.save();
+      for (let i = 0; i < this.items.length; i += 1) {
+        const sw = this.items[i];
+        const isHovered = this.hoveredId === sw.id;
+        const isFocused = state.activeScreen === 'play-screen' && this.focusedIndex === i;
 
         if (glowEnabled) {
-          const pulse = 0.85 + Math.sin(t * 3) * 0.15;
-          context.fillStyle = pipe.active
-            ? `rgba(140, 212, 158, ${(0.28 * pulse).toFixed(2)})`
-            : `rgba(224, 108, 100, ${(0.38 * pulse).toFixed(2)})`;
+          const pulse = 0.85 + Math.sin(t * 3 + i) * 0.15;
+          context.fillStyle = sw.active
+            ? `rgba(128, 224, 164, ${(0.34 * pulse).toFixed(2)})`
+            : `rgba(224, 108, 100, ${(0.36 * pulse).toFixed(2)})`;
           context.beginPath();
-          context.arc(pos.x, pos.y, isHovered ? 12 : 9, 0, Math.PI * 2);
+          context.arc(sw.x, sw.y, isHovered || isFocused ? 14 : 11, 0, Math.PI * 2);
           context.fill();
         }
 
-        context.fillStyle = pipe.active ? '#3d7552' : '#7a2e2a';
-        context.strokeStyle = isHovered ? '#f0d890' : '#d4a660';
-        context.lineWidth = isHovered ? 2.2 : 1.5;
+        // Switch housing
+        context.fillStyle = sw.active ? '#2c5c40' : '#632825';
+        context.strokeStyle = isHovered || isFocused ? '#f2dc96' : '#d4a660';
+        context.lineWidth = isHovered || isFocused ? 2.2 : 1.5;
         context.beginPath();
-        context.arc(pos.x, pos.y, 5.5, 0, Math.PI * 2);
+        context.roundRect(sw.x - 8, sw.y - 8, 16, 16, 5);
         context.fill();
         context.stroke();
 
+        // Lever toggle arm
         context.strokeStyle = '#eef5e9';
-        context.lineWidth = 1.5;
+        context.lineWidth = 2;
+        context.lineCap = 'round';
         context.beginPath();
-        if (pipe.active) {
-          context.moveTo(pos.x - 3, pos.y);
-          context.lineTo(pos.x + 3, pos.y);
-        } else {
-          context.moveTo(pos.x, pos.y - 3);
-          context.lineTo(pos.x, pos.y + 3);
-        }
+        context.moveTo(sw.x, sw.y + 2);
+        context.lineTo(sw.x + (sw.active ? 5 : -5), sw.y - 5);
         context.stroke();
-      }
 
+        // Key number badge
+        context.fillStyle = 'rgba(10, 18, 15, 0.88)';
+        context.beginPath();
+        context.roundRect(sw.x - 6, sw.y + 9, 12, 11, 3);
+        context.fill();
+        context.fillStyle = sw.active ? '#9ee8b8' : '#eba49c';
+        context.font = '700 8px system-ui, sans-serif';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(sw.key, sw.x, sw.y + 15);
+      }
       context.restore();
     },
   },
@@ -1166,9 +1200,38 @@ const drawAlembicMachine = (context, t, dt) => {
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
+  alembicMachine.switches.draw(context, t, glowEnabled);
 };
 
-// Interactive canvas valve controls & route selector buttons
+// Interactive mouse & keyboard switch controls
+const switchButtons = document.querySelectorAll('.switch-btn');
+
+const syncSwitchButtonsUI = () => {
+  for (const btn of switchButtons) {
+    const id = btn.getAttribute('data-switch');
+    const sw = alembicMachine.switches.items.find((item) => item.id === id);
+    if (!sw) continue;
+    btn.classList.toggle('active', sw.active);
+    btn.classList.toggle('inactive', !sw.active);
+    const label = btn.querySelector('.switch-state');
+    if (label) {
+      label.textContent = sw.active ? 'ACTIVE' : 'INACTIVE';
+    }
+  }
+};
+
+for (const btn of switchButtons) {
+  btn.addEventListener('click', () => {
+    const id = btn.getAttribute('data-switch');
+    const sw = alembicMachine.switches.toggle(id);
+    if (sw) {
+      const idx = alembicMachine.switches.items.indexOf(sw);
+      if (idx >= 0) alembicMachine.switches.focusedIndex = idx;
+      playChime(sw.active ? 640 : 340, 0.12);
+    }
+  });
+}
+
 const getCanvasCoords = (event) => {
   const rect = canvas.getBoundingClientRect();
   return {
@@ -1177,12 +1240,10 @@ const getCanvasCoords = (event) => {
   };
 };
 
-const findPipeValveAt = (x, y) => {
-  for (const pipe of Object.values(alembicMachine.pipeNetwork.pipes)) {
-    if (!pipe.hasValve) continue;
-    const pos = alembicMachine.pipeNetwork.getValvePosition(pipe);
-    if (Math.hypot(x - pos.x, y - pos.y) <= 15) {
-      return pipe;
+const findSwitchAt = (x, y) => {
+  for (const sw of alembicMachine.switches.items) {
+    if (Math.hypot(x - sw.x, y - sw.y) <= 16) {
+      return sw;
     }
   }
   return null;
@@ -1190,37 +1251,62 @@ const findPipeValveAt = (x, y) => {
 
 canvas.addEventListener('mousemove', (e) => {
   if (state.activeScreen !== 'play-screen') {
-    alembicMachine.pipeNetwork.hoveredPipeId = null;
+    alembicMachine.switches.hoveredId = null;
     canvas.style.cursor = 'default';
     return;
   }
   const { x, y } = getCanvasCoords(e);
-  const pipe = findPipeValveAt(x, y);
-  alembicMachine.pipeNetwork.hoveredPipeId = pipe ? pipe.id : null;
-  canvas.style.cursor = pipe ? 'pointer' : 'default';
+  const sw = findSwitchAt(x, y);
+  alembicMachine.switches.hoveredId = sw ? sw.id : null;
+  canvas.style.cursor = sw ? 'pointer' : 'default';
 });
 
 canvas.addEventListener('click', (e) => {
   if (state.activeScreen !== 'play-screen') return;
   const { x, y } = getCanvasCoords(e);
-  const pipe = findPipeValveAt(x, y);
-  if (pipe) {
-    pipe.active = !pipe.active;
-    playChime(pipe.active ? 620 : 320, 0.12);
+  const sw = findSwitchAt(x, y);
+  if (sw) {
+    const toggled = alembicMachine.switches.toggle(sw.id);
+    const idx = alembicMachine.switches.items.indexOf(sw);
+    if (idx >= 0) alembicMachine.switches.focusedIndex = idx;
+    if (toggled) playChime(toggled.active ? 640 : 340, 0.12);
   }
 });
 
-const routeButtons = document.querySelectorAll('.route-btn');
-for (const btn of routeButtons) {
-  btn.addEventListener('click', () => {
-    const routeKey = btn.getAttribute('data-route') || 'all';
-    alembicMachine.pipeNetwork.selectRoute(routeKey);
-    for (const b of routeButtons) {
-      b.classList.toggle('active', b === btn);
+window.addEventListener('keydown', (e) => {
+  if (state.activeScreen !== 'play-screen') return;
+
+  const byKey = alembicMachine.switches.items.find((item) => item.key === e.key);
+  if (byKey) {
+    const toggled = alembicMachine.switches.toggle(byKey.id);
+    const idx = alembicMachine.switches.items.indexOf(byKey);
+    if (idx >= 0) alembicMachine.switches.focusedIndex = idx;
+    if (toggled) playChime(toggled.active ? 640 : 340, 0.12);
+    return;
+  }
+
+  const total = alembicMachine.switches.items.length;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    alembicMachine.switches.focusedIndex = (alembicMachine.switches.focusedIndex + 1) % total;
+    playChime(480, 0.06);
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    alembicMachine.switches.focusedIndex = (alembicMachine.switches.focusedIndex - 1 + total) % total;
+    playChime(480, 0.06);
+  } else if (e.key === ' ' || e.key === 'Enter') {
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+    e.preventDefault();
+    const target = alembicMachine.switches.items[alembicMachine.switches.focusedIndex];
+    if (target) {
+      const toggled = alembicMachine.switches.toggle(target.id);
+      if (toggled) playChime(toggled.active ? 640 : 340, 0.12);
     }
-    playChime(587.33, 0.12);
-  });
-}
+  }
+});
+
+alembicMachine.pipeNetwork.updateVaporRoutes();
+syncSwitchButtonsUI();
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;
