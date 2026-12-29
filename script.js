@@ -7,11 +7,16 @@ const STORAGE_KEY = 'bonsai_alembic_state_v1';
 const LEVELS = [
   {
     id: 1,
-    name: 'Moss Courtyard',
-    desc: 'A quiet stone courtyard carpeted with velvet moss and morning dew.',
+    name: 'Training Garden',
+    desc: 'One vapor lane, one Jade flask, basic switches, and a simple knot—no EMP interruptions.',
     skyTop: '#070e12',
     skyMid: '#0e1d1a',
     skyBottom: '#162921',
+    empEnabled: false,
+    activeFlasks: ['jade'],
+    activeSwitches: ['main', 'jade'],
+    activeBranches: ['bough-condenser'],
+    requiredAmounts: { jade: 6, amber: 10, blossom: 8 },
   },
   {
     id: 2,
@@ -20,6 +25,11 @@ const LEVELS = [
     skyTop: '#0b0c14',
     skyMid: '#15191d',
     skyBottom: '#21221b',
+    empEnabled: true,
+    activeFlasks: ['jade', 'amber', 'blossom'],
+    activeSwitches: ['main', 'jade', 'amber', 'blossom'],
+    activeBranches: ['bough-bypass', 'bough-condenser', 'bough-riser', 'knot-amber'],
+    requiredAmounts: { jade: 10, amber: 10, blossom: 8 },
   },
   {
     id: 3,
@@ -67,6 +77,7 @@ const state = {
   activeScreen: 'menu-screen',
   paused: false,
   gameOver: false,
+  levelComplete: false,
   tutorialCompleted: false,
   settings: { ...DEFAULT_SETTINGS },
 };
@@ -196,7 +207,7 @@ const showScreen = (screenId) => {
     screen.classList.toggle('active', isTarget);
   }
   if (screenId === 'play-screen') {
-    if (state.gameOver) {
+    if (state.gameOver || state.levelComplete) {
       resetSanctuary();
     }
     updateLevelDisplays();
@@ -231,6 +242,7 @@ const renderLevelGrid = () => {
       playChime(587.33, 0.12);
       state.selectedLevelId = level.id;
       saveState();
+      resetSanctuary();
       updateLevelDisplays();
       renderLevelGrid();
     });
@@ -239,6 +251,7 @@ const renderLevelGrid = () => {
       playChime(659.25, 0.16);
       state.selectedLevelId = level.id;
       saveState();
+      resetSanctuary();
       showScreen('play-screen');
     });
 
@@ -883,11 +896,13 @@ const alembicMachine = {
       },
     },
     updateVaporRoutes() {
+      const level = getSelectedLevel();
+      const activeSwitches = level.activeSwitches || ['main', 'jade', 'amber', 'blossom'];
       const sw = alembicMachine.switches.items;
-      const mainOn = sw.find((s) => s.id === 'main')?.active ?? true;
-      const jadeOn = sw.find((s) => s.id === 'jade')?.active ?? true;
-      const amberOn = sw.find((s) => s.id === 'amber')?.active ?? true;
-      const blossomOn = sw.find((s) => s.id === 'blossom')?.active ?? true;
+      const mainOn = activeSwitches.includes('main') && (sw.find((s) => s.id === 'main')?.active ?? true);
+      const jadeOn = activeSwitches.includes('jade') && (sw.find((s) => s.id === 'jade')?.active ?? true);
+      const amberOn = activeSwitches.includes('amber') && (sw.find((s) => s.id === 'amber')?.active ?? true);
+      const blossomOn = activeSwitches.includes('blossom') && (sw.find((s) => s.id === 'blossom')?.active ?? true);
 
       const blocked = (pipeId) => bonsaiCanopy.isPipeBlocked(pipeId);
 
@@ -1120,7 +1135,9 @@ const alembicMachine = {
         }
       }
 
-      if (state.activeScreen !== 'play-screen' || state.gameOver) return;
+      if (state.activeScreen !== 'play-screen' || state.gameOver || state.levelComplete) return;
+      const level = getSelectedLevel();
+      if (level.empEnabled === false) return;
 
       const prevPulseSec = Math.ceil(this.timeUntilPulse);
       const prevLockSec = Math.ceil(this.lockRemaining);
@@ -1582,6 +1599,15 @@ const alembicMachine = {
         }
       }
       syncCollectionUI();
+
+      const level = getSelectedLevel();
+      const activeKeys = level.activeFlasks || ['jade', 'amber', 'blossom'];
+      const allDone = this.flasks
+        .filter((f) => activeKeys.includes(f.key))
+        .every((f) => f.currentAmount >= f.requiredAmount);
+      if (allDone && state.activeScreen === 'play-screen' && !state.levelComplete) {
+        triggerLevelComplete();
+      }
     },
     resetAll() {
       for (const flask of this.flasks) {
@@ -1866,8 +1892,10 @@ const bonsaiCanopy = {
     return true;
   },
   regrowAll() {
+    const level = getSelectedLevel();
+    const activeBranches = level.activeBranches || this.overgrownBranches.map((b) => b.id);
     for (const branch of this.overgrownBranches) {
-      branch.pruned = false;
+      branch.pruned = !activeBranches.includes(branch.id);
     }
     this.selectedBranchId = null;
     alembicMachine.pipeNetwork.updateVaporRoutes();
@@ -2413,8 +2441,51 @@ document.getElementById('btn-pause-menu')?.addEventListener('click', () => {
   showScreen('menu-screen');
 });
 
+const completeReasonEl = document.getElementById('complete-reason');
+const completeSummaryEl = document.getElementById('complete-summary');
+
+const triggerLevelComplete = () => {
+  if (state.levelComplete) return;
+  state.levelComplete = true;
+  const level = getSelectedLevel();
+  const purity = alembicMachine.elixirPurity.getPurityPercent();
+  const purityText = purity === null ? '100%' : `${purity}%`;
+  if (completeReasonEl) {
+    completeReasonEl.textContent = `${level.id}. ${level.name} — Pure elixir objective achieved!`;
+  }
+  if (completeSummaryEl) {
+    completeSummaryEl.textContent = `Final Purity: ${purityText}. Ready to advance to the next sanctuary.`;
+  }
+  playChime(987.77, 0.25);
+  showScreen('level-complete-screen');
+};
+
+document.getElementById('btn-complete-next')?.addEventListener('click', () => {
+  const nextId = state.selectedLevelId < LEVELS.length ? state.selectedLevelId + 1 : 1;
+  state.selectedLevelId = nextId;
+  saveState();
+  resetSanctuary();
+  showScreen('play-screen');
+});
+
+document.getElementById('btn-complete-replay')?.addEventListener('click', () => {
+  resetSanctuary();
+  showScreen('play-screen');
+});
+
+document.getElementById('btn-complete-menu')?.addEventListener('click', () => {
+  resetSanctuary();
+  showScreen('menu-screen');
+});
+
 const syncEmpUI = () => {
   if (!empStatusBadge) return;
+  const level = getSelectedLevel();
+  if (level.empEnabled === false) {
+    empStatusBadge.textContent = 'EMP: OFF';
+    empStatusBadge.classList.remove('locked');
+    return;
+  }
   const { lockedSwitchId, lockRemaining, timeUntilPulse } = alembicMachine.empSystem;
   if (lockedSwitchId && lockRemaining > 0) {
     const sw = alembicMachine.switches.items.find((item) => item.id === lockedSwitchId);
@@ -2430,6 +2501,12 @@ const syncEmpUI = () => {
 const resetSanctuary = () => {
   state.paused = false;
   state.gameOver = false;
+  state.levelComplete = false;
+  const level = getSelectedLevel();
+  const reqs = level.requiredAmounts || { jade: 10, amber: 10, blossom: 8 };
+  for (const flask of alembicMachine.outputFlasks.flasks) {
+    flask.requiredAmount = reqs[flask.key] ?? 10;
+  }
   alembicMachine.liquidDroplets.items = [];
   alembicMachine.condensationChamber.chamberDroplets = [];
   for (const sw of alembicMachine.switches.items) {
@@ -2510,11 +2587,8 @@ btnResetFlasks?.addEventListener('click', () => {
   alembicMachine.outputFlasks.resetAll();
 });
 
-alembicMachine.pipeNetwork.updateVaporRoutes();
-syncSwitchButtonsUI();
-syncPruneUI();
-syncCollectionUI();
-syncEmpUI();
+resetSanctuary();
+syncObjectiveUI();
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;

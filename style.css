@@ -638,6 +638,15 @@ body {
   color: #ffb0aa !important;
 }
 
+.complete-panel {
+  max-width: 460px;
+  border-color: rgba(140, 212, 158, 0.55);
+}
+
+.complete-title {
+  color: #b4f2c8 !important;
+}
+
 .gameover-summary {
   font-size: 0.85rem;
   line-height: 1.45;
