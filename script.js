@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS = {
 const state = {
   selectedLevelId: 1,
   activeScreen: 'menu-screen',
+  gameOver: false,
   settings: { ...DEFAULT_SETTINGS },
 };
 
@@ -189,6 +190,9 @@ const showScreen = (screenId) => {
     screen.classList.toggle('active', isTarget);
   }
   if (screenId === 'play-screen') {
+    if (state.gameOver) {
+      resetSanctuary();
+    }
     updateLevelDisplays();
   }
 };
@@ -1377,12 +1381,17 @@ const alembicMachine = {
     flasks: [
       {
         key: 'jade',
+        label: 'Jade Flask',
         x: 786,
         y: 484,
         radius: 14,
         currentAmount: 0,
         requiredAmount: 10,
         visualFill: 0,
+        temp: 24,
+        minTemp: 24,
+        warningTemp: 75,
+        criticalTemp: 100,
         liquidColor: 'rgba(116, 224, 158, 0.78)',
         surfaceColor: 'rgba(176, 248, 206, 0.9)',
         glowColor: 'rgba(116, 224, 158, 0.42)',
@@ -1392,12 +1401,17 @@ const alembicMachine = {
       },
       {
         key: 'amber',
+        label: 'Amber Flask',
         x: 820,
         y: 485,
         radius: 14,
         currentAmount: 0,
         requiredAmount: 10,
         visualFill: 0,
+        temp: 24,
+        minTemp: 24,
+        warningTemp: 75,
+        criticalTemp: 100,
         liquidColor: 'rgba(232, 174, 92, 0.78)',
         surfaceColor: 'rgba(248, 214, 146, 0.9)',
         glowColor: 'rgba(232, 174, 92, 0.4)',
@@ -1407,12 +1421,17 @@ const alembicMachine = {
       },
       {
         key: 'blossom',
+        label: 'Blossom Flask',
         x: 852,
         y: 485,
         radius: 13,
         currentAmount: 0,
         requiredAmount: 8,
         visualFill: 0,
+        temp: 24,
+        minTemp: 24,
+        warningTemp: 75,
+        criticalTemp: 100,
         liquidColor: 'rgba(232, 144, 182, 0.78)',
         surfaceColor: 'rgba(250, 198, 222, 0.9)',
         glowColor: 'rgba(232, 144, 182, 0.4)',
@@ -1421,11 +1440,19 @@ const alembicMachine = {
         flash: 0,
       },
     ],
+    isProcessing(key) {
+      if (state.activeScreen !== 'play-screen' || state.gameOver) return false;
+      if (key === 'blossom') return alembicMachine.pipeNetwork.isRouteFlowing('blossom');
+      return alembicMachine.pipeNetwork.isOutputFlowing(key);
+    },
     collectDroplet(key, isPure = true) {
       const flask = this.flasks.find((f) => f.key === key);
-      if (!flask) return;
+      if (!flask || state.gameOver) return;
       flask.ripple = 1;
       flask.flash = 1;
+      if (state.activeScreen === 'play-screen') {
+        flask.temp = Math.min(flask.criticalTemp, flask.temp + 1.4);
+      }
       alembicMachine.elixirPurity.recordDrop(flask.x, flask.y, isPure);
 
       // Only pure elixir counts toward the level objective
@@ -1441,6 +1468,7 @@ const alembicMachine = {
       for (const flask of this.flasks) {
         flask.currentAmount = 0;
         flask.visualFill = 0;
+        flask.temp = flask.minTemp;
         flask.ripple = 0;
         flask.flash = 0;
       }
@@ -1449,11 +1477,35 @@ const alembicMachine = {
       playChime(440, 0.12);
     },
     update(dt) {
+      if (state.gameOver) return;
+
+      let tempChanged = false;
       for (const flask of this.flasks) {
         const targetFill = Math.min(1, flask.currentAmount / flask.requiredAmount);
         flask.visualFill += (targetFill - flask.visualFill) * Math.min(1, 5 * dt);
         if (flask.ripple > 0) flask.ripple = Math.max(0, flask.ripple - 1.8 * dt);
         if (flask.flash > 0) flask.flash = Math.max(0, flask.flash - 2.4 * dt);
+
+        const prevTemp = Math.round(flask.temp);
+        if (this.isProcessing(flask.key)) {
+          const heatRate = flask.key === 'blossom' ? 5.2 : 3.8;
+          flask.temp = Math.min(flask.criticalTemp, flask.temp + heatRate * dt);
+        } else {
+          flask.temp = Math.max(flask.minTemp, flask.temp - 7.5 * dt);
+        }
+
+        if (Math.round(flask.temp) !== prevTemp) {
+          tempChanged = true;
+        }
+
+        if (flask.temp >= flask.criticalTemp) {
+          triggerOverheatLoss(flask);
+          return;
+        }
+      }
+
+      if (tempChanged) {
+        syncCollectionUI();
       }
     },
     draw(context, t, glowEnabled) {
@@ -1554,10 +1606,45 @@ const alembicMachine = {
         context.font = '700 9px system-ui, sans-serif';
         context.textAlign = 'center';
         context.fillText(
-          isFull ? `${flask.currentAmount}/${flask.requiredAmount}` : `${flask.currentAmount}/${flask.requiredAmount}`,
+          `${flask.currentAmount}/${flask.requiredAmount}`,
           flask.x,
           flask.y + flask.radius + 14
         );
+
+        // Temperature meter bar beside each flask
+        const meterX = flask.x + flask.radius + 2;
+        const meterY = flask.y - 12;
+        const meterW = 3.5;
+        const meterH = 24;
+        const tempRatio = Math.max(
+          0,
+          Math.min(1, (flask.temp - flask.minTemp) / (flask.criticalTemp - flask.minTemp))
+        );
+        const isHot = flask.temp >= flask.warningTemp;
+        const isCrit = flask.temp >= 90;
+
+        context.fillStyle = 'rgba(10, 18, 15, 0.85)';
+        context.fillRect(meterX, meterY, meterW, meterH);
+
+        const fillH = tempRatio * meterH;
+        context.fillStyle = isCrit ? '#ff6961' : isHot ? '#f2a84c' : '#64d2de';
+        context.fillRect(meterX, meterY + (meterH - fillH), meterW, fillH);
+
+        // Overheat warning halo & indicator above flask
+        if (isHot) {
+          const warnPulse = 0.65 + 0.35 * Math.sin(t * 9 + i);
+          context.strokeStyle = isCrit
+            ? `rgba(255, 96, 88, ${warnPulse.toFixed(2)})`
+            : `rgba(242, 174, 78, ${warnPulse.toFixed(2)})`;
+          context.lineWidth = 2;
+          context.beginPath();
+          context.arc(flask.x, flask.y, flask.radius + 3, 0, Math.PI * 2);
+          context.stroke();
+
+          context.fillStyle = isCrit ? '#ff8f88' : '#ffd07a';
+          context.font = '700 8px system-ui, sans-serif';
+          context.fillText('HOT!', flask.x, flask.y - flask.radius - 11);
+        }
       }
     },
   },
@@ -1914,12 +2001,54 @@ window.addEventListener('keydown', (e) => {
 
 const flaskStatNodes = document.querySelectorAll('.flask-stat');
 const harvestCompleteBadge = document.getElementById('harvest-complete-badge');
+const overheatWarningBadge = document.getElementById('overheat-warning-badge');
 const purityPercentEl = document.getElementById('purity-percent');
 const purityCountsEl = document.getElementById('purity-counts');
 const btnResetFlasks = document.getElementById('btn-reset-flasks');
+const gameoverReasonEl = document.getElementById('gameover-reason');
+const gameoverSummaryEl = document.getElementById('gameover-summary');
+
+const triggerOverheatLoss = (flask) => {
+  if (state.gameOver) return;
+  state.gameOver = true;
+  if (gameoverReasonEl) {
+    gameoverReasonEl.textContent = `${flask.label} reached its critical temperature of ${flask.criticalTemp}°C!`;
+  }
+  const purity = alembicMachine.elixirPurity.getPurityPercent();
+  if (gameoverSummaryEl) {
+    const purityText = purity === null ? '--%' : `${purity}%`;
+    gameoverSummaryEl.textContent = `Purity achieved: ${purityText}. Close switches 1–4 periodically to let active flasks cool down below ${flask.warningTemp}°C.`;
+  }
+  playChime(220, 0.28);
+  showScreen('gameover-screen');
+};
+
+const resetSanctuary = () => {
+  state.gameOver = false;
+  alembicMachine.liquidDroplets.items = [];
+  alembicMachine.condensationChamber.chamberDroplets = [];
+  for (const sw of alembicMachine.switches.items) {
+    sw.active = true;
+  }
+  bonsaiCanopy.regrowAll();
+  alembicMachine.outputFlasks.resetAll();
+  syncSwitchButtonsUI();
+};
+
+document.getElementById('btn-gameover-retry')?.addEventListener('click', () => {
+  resetSanctuary();
+  showScreen('play-screen');
+});
+
+document.getElementById('btn-gameover-menu')?.addEventListener('click', () => {
+  resetSanctuary();
+  showScreen('menu-screen');
+});
 
 const syncCollectionUI = () => {
   let allComplete = true;
+  let anyOverheating = false;
+
   for (const stat of flaskStatNodes) {
     const key = stat.getAttribute('data-flask');
     const flask = alembicMachine.outputFlasks.flasks.find((f) => f.key === key);
@@ -1928,7 +2057,14 @@ const syncCollectionUI = () => {
     const isDone = flask.currentAmount >= flask.requiredAmount;
     if (!isDone) allComplete = false;
 
+    const isHot = flask.temp >= flask.warningTemp;
+    const isCrit = flask.temp >= 90;
+    if (isHot) anyOverheating = true;
+
     stat.classList.toggle('complete', isDone);
+    stat.classList.toggle('hot', isHot && !isCrit);
+    stat.classList.toggle('critical', isCrit);
+
     const countEl = stat.querySelector('.flask-count');
     if (countEl) {
       countEl.textContent = `${flask.currentAmount}/${flask.requiredAmount}`;
@@ -1937,6 +2073,10 @@ const syncCollectionUI = () => {
     if (fillEl) {
       const pct = Math.min(100, (flask.currentAmount / flask.requiredAmount) * 100);
       fillEl.style.width = `${pct.toFixed(0)}%`;
+    }
+    const tempEl = stat.querySelector('.flask-temp');
+    if (tempEl) {
+      tempEl.textContent = `${Math.round(flask.temp)}°C`;
     }
   }
 
@@ -1951,6 +2091,9 @@ const syncCollectionUI = () => {
     purityCountsEl.textContent = `${pureCount}P / ${impureCount}I`;
   }
 
+  if (overheatWarningBadge) {
+    overheatWarningBadge.hidden = !anyOverheating;
+  }
   if (harvestCompleteBadge) {
     harvestCompleteBadge.hidden = !allComplete;
   }
