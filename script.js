@@ -716,51 +716,7 @@ const drawDecorativeElements = (context, t) => {
   context.quadraticCurveTo(965, 564, 1064, 608);
   context.stroke();
 
-  // 4. Glass Alembic Vessel on the Center Wooden Deck
-  const ax = 768;
-  const ay = 478;
-  if (state.settings.glow) {
-    const pulse = 0.9 + Math.sin(t * 2) * 0.1;
-    const alembicGlow = context.createRadialGradient(ax, ay, 4, ax, ay, 54 * pulse);
-    alembicGlow.addColorStop(0, 'rgba(138, 224, 168, 0.48)');
-    alembicGlow.addColorStop(1, 'rgba(138, 224, 168, 0)');
-    context.fillStyle = alembicGlow;
-    context.beginPath();
-    context.arc(ax, ay, 54 * pulse, 0, Math.PI * 2);
-    context.fill();
-  }
-
-  // Brass stand
-  context.strokeStyle = '#b99352';
-  context.lineWidth = 2.5;
-  context.beginPath();
-  context.moveTo(ax - 16, ay + 25);
-  context.lineTo(ax + 16, ay + 25);
-  context.moveTo(ax - 12, ay + 25);
-  context.lineTo(ax - 8, ay + 12);
-  context.moveTo(ax + 12, ay + 25);
-  context.lineTo(ax + 8, ay + 12);
-  context.stroke();
-
-  // Emerald botanical essence inside flask
-  context.fillStyle = 'rgba(124, 214, 154, 0.6)';
-  context.beginPath();
-  context.arc(ax, ay + 2, 16, 0, Math.PI);
-  context.fill();
-
-  // Glass bulb & spout
-  context.strokeStyle = 'rgba(220, 238, 226, 0.72)';
-  context.lineWidth = 2;
-  context.beginPath();
-  context.arc(ax, ay, 19, 0, Math.PI * 2);
-  context.stroke();
-  context.beginPath();
-  context.moveTo(ax - 5, ay - 18);
-  context.lineTo(ax - 5, ay - 36);
-  context.lineTo(ax + 18, ay - 43);
-  context.stroke();
-
-  // 5. Mossy Garden Boulders
+  // 4. Mossy Garden Boulders
   const boulders = [
     { x: 112, y: 548, rx: 32, ry: 20 },
     { x: 152, y: 556, rx: 22, ry: 14 },
@@ -777,6 +733,271 @@ const drawDecorativeElements = (context, t) => {
     context.ellipse(rock.x - 4, rock.y - rock.ry * 0.45, rock.rx * 0.65, rock.ry * 0.35, -0.1, 0, Math.PI * 2);
     context.fill();
   }
+};
+
+const alembicMachine = {
+  vaporInput: {
+    x: 656,
+    y: 468,
+    radius: 21,
+    draw(context, t, glowEnabled) {
+      const { x, y, radius } = this;
+
+      // Brazier & glowing embers underneath the boiler
+      context.fillStyle = '#261e1a';
+      context.beginPath();
+      context.roundRect(x - 20, y + 22, 40, 13, 4);
+      context.fill();
+
+      const emberPulse = 0.8 + Math.sin(t * 4.5) * 0.15;
+      if (glowEnabled) {
+        const emberGlow = context.createRadialGradient(x, y + 22, 2, x, y + 22, 34 * emberPulse);
+        emberGlow.addColorStop(0, 'rgba(245, 148, 72, 0.52)');
+        emberGlow.addColorStop(1, 'rgba(245, 148, 72, 0)');
+        context.fillStyle = emberGlow;
+        context.beginPath();
+        context.arc(x, y + 22, 34 * emberPulse, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.fillStyle = `rgba(255, 165, 82, ${(0.85 * emberPulse).toFixed(2)})`;
+      context.beginPath();
+      context.ellipse(x, y + 22, 11, 4, 0, 0, Math.PI * 2);
+      context.fill();
+
+      // Botanical essence simmering inside vapor input bulb
+      context.fillStyle = 'rgba(104, 206, 142, 0.65)';
+      context.beginPath();
+      context.arc(x, y + 2, radius - 3, 0.1, Math.PI - 0.1);
+      context.fill();
+
+      // Simmering bubbles
+      for (let i = 0; i < 3; i += 1) {
+        const progress = ((t * 0.9 + i * 0.33) % 1);
+        const bx = x - 6 + i * 6;
+        const by = y + 12 - progress * 20;
+        context.fillStyle = `rgba(210, 248, 224, ${(1 - progress) * 0.75})`;
+        context.beginPath();
+        context.arc(bx, by, 2.2, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      // Glass boiler body & brass intake collar
+      context.strokeStyle = 'rgba(220, 240, 228, 0.8)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.stroke();
+
+      context.fillStyle = '#b9894c';
+      context.fillRect(x - 8, y - radius - 5, 16, 7);
+    },
+  },
+
+  branchingPipes: {
+    copperColor: '#b9894c',
+    highlightColor: '#e2ba7a',
+    segments: [
+      // Vapor riser -> condensation chamber
+      [
+        { x: 656, y: 442 },
+        { x: 656, y: 394 },
+        { x: 714, y: 394 },
+      ],
+      // Condenser outlet -> Branch A (left output flask)
+      [
+        { x: 762, y: 414 },
+        { x: 802, y: 414 },
+        { x: 802, y: 462 },
+      ],
+      // Branching T-junction -> Branch B (right output flask)
+      [
+        { x: 782, y: 414 },
+        { x: 842, y: 414 },
+        { x: 842, y: 464 },
+      ],
+    ],
+    joints: [
+      { x: 656, y: 394 },
+      { x: 782, y: 414 },
+      { x: 802, y: 414 },
+      { x: 842, y: 414 },
+    ],
+    draw(context, t, glowEnabled) {
+      context.save();
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+
+      for (const path of this.segments) {
+        // Outer copper pipe
+        context.strokeStyle = this.copperColor;
+        context.lineWidth = 6;
+        context.beginPath();
+        context.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i += 1) {
+          context.lineTo(path[i].x, path[i].y);
+        }
+        context.stroke();
+
+        // Inner highlight
+        context.strokeStyle = this.highlightColor;
+        context.lineWidth = 1.6;
+        context.stroke();
+      }
+
+      // Brass pipe joints / valves
+      for (const joint of this.joints) {
+        context.fillStyle = '#d4a660';
+        context.beginPath();
+        context.arc(joint.x, joint.y, 4.5, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      // Animated vapor / distillate pulses along the first segment
+      const p = (t * 0.65) % 1;
+      const vx = p < 0.45 ? 656 : 656 + ((p - 0.45) / 0.55) * 58;
+      const vy = p < 0.45 ? 442 - (p / 0.45) * 48 : 394;
+
+      if (glowEnabled) {
+        context.fillStyle = 'rgba(164, 240, 196, 0.85)';
+        context.beginPath();
+        context.arc(vx, vy, 3, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.restore();
+    },
+  },
+
+  condensationChamber: {
+    x: 714,
+    y: 374,
+    width: 48,
+    height: 62,
+    draw(context, t, glowEnabled) {
+      const { x, y, width, height } = this;
+      const centerX = x + width / 2;
+
+      if (glowEnabled) {
+        const chamberGlow = context.createRadialGradient(
+          centerX,
+          y + height / 2,
+          6,
+          centerX,
+          y + height / 2,
+          46
+        );
+        chamberGlow.addColorStop(0, 'rgba(128, 212, 224, 0.28)');
+        chamberGlow.addColorStop(1, 'rgba(128, 212, 224, 0)');
+        context.fillStyle = chamberGlow;
+        context.beginPath();
+        context.arc(centerX, y + height / 2, 46, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      // Cooling water jacket
+      context.fillStyle = 'rgba(72, 148, 164, 0.34)';
+      context.beginPath();
+      context.roundRect(x, y, width, height, 10);
+      context.fill();
+
+      // Internal copper cooling coil
+      context.strokeStyle = '#c89656';
+      context.lineWidth = 2.6;
+      context.beginPath();
+      for (let i = 0; i <= 24; i += 1) {
+        const ratio = i / 24;
+        const cx = centerX + Math.sin(ratio * Math.PI * 6) * 12;
+        const cy = y + 10 + ratio * (height - 20);
+        if (i === 0) context.moveTo(cx, cy);
+        else context.lineTo(cx, cy);
+      }
+      context.stroke();
+
+      // Falling condensation droplet inside chamber
+      const dropY = y + 14 + ((t * 28) % (height - 24));
+      context.fillStyle = 'rgba(182, 244, 232, 0.85)';
+      context.beginPath();
+      context.arc(centerX + 8, dropY, 2.2, 0, Math.PI * 2);
+      context.fill();
+
+      // Glass cylinder outline & brass caps
+      context.strokeStyle = 'rgba(218, 238, 234, 0.78)';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(x, y, width, height, 10);
+      context.stroke();
+
+      context.fillStyle = '#9e743e';
+      context.fillRect(x + 4, y - 4, width - 8, 5);
+      context.fillRect(x + 4, y + height - 1, width - 8, 5);
+      // Support leg down to deck
+      context.fillStyle = '#3f3024';
+      context.fillRect(centerX - 3, y + height + 4, 6, 63);
+    },
+  },
+
+  outputFlasks: {
+    flasks: [
+      { x: 802, y: 484, radius: 16, liquidColor: 'rgba(116, 224, 158, 0.72)', glowColor: 'rgba(116, 224, 158, 0.38)' },
+      { x: 842, y: 485, radius: 15, liquidColor: 'rgba(232, 174, 92, 0.72)', glowColor: 'rgba(232, 174, 92, 0.35)' },
+    ],
+    draw(context, t, glowEnabled) {
+      // Wooden collection tray on the deck
+      context.fillStyle = '#2d2018';
+      context.fillRect(780, 497, 82, 6);
+
+      for (let i = 0; i < this.flasks.length; i += 1) {
+        const flask = this.flasks[i];
+        const pulse = 0.9 + Math.sin(t * 2 + i * 1.4) * 0.1;
+
+        if (glowEnabled) {
+          const glow = context.createRadialGradient(
+            flask.x,
+            flask.y,
+            2,
+            flask.x,
+            flask.y,
+            30 * pulse
+          );
+          glow.addColorStop(0, flask.glowColor);
+          glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          context.fillStyle = glow;
+          context.beginPath();
+          context.arc(flask.x, flask.y, 30 * pulse, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        // Distilled essence liquid
+        context.fillStyle = flask.liquidColor;
+        context.beginPath();
+        context.arc(flask.x, flask.y + 1, flask.radius - 2, 0.15, Math.PI - 0.15);
+        context.fill();
+
+        // Glass flask body & neck
+        context.strokeStyle = 'rgba(224, 240, 232, 0.78)';
+        context.lineWidth = 1.8;
+        context.beginPath();
+        context.arc(flask.x, flask.y, flask.radius, 0, Math.PI * 2);
+        context.stroke();
+
+        context.beginPath();
+        context.moveTo(flask.x - 4, flask.y - flask.radius);
+        context.lineTo(flask.x - 4, flask.y - flask.radius - 7);
+        context.moveTo(flask.x + 4, flask.y - flask.radius);
+        context.lineTo(flask.x + 4, flask.y - flask.radius - 7);
+        context.stroke();
+      }
+    },
+  },
+};
+
+const drawAlembicMachine = (context, t) => {
+  const glowEnabled = state.settings.glow;
+  alembicMachine.branchingPipes.draw(context, t, glowEnabled);
+  alembicMachine.vaporInput.draw(context, t, glowEnabled);
+  alembicMachine.condensationChamber.draw(context, t, glowEnabled);
+  alembicMachine.outputFlasks.draw(context, t, glowEnabled);
 };
 
 const drawAtmosphere = (context, t, dt) => {
@@ -844,9 +1065,9 @@ const render = (t, dt) => {
   drawBonsaiTree(
     ctx,
     {
-      x: 610,
+      x: 525,
       y: 503,
-      scale: 1.05,
+      scale: 0.96,
       potColor: '#25312e',
       potRimColor: '#354540',
       trunkColor: '#47362a',
@@ -883,6 +1104,7 @@ const render = (t, dt) => {
   );
 
   drawDecorativeElements(ctx, t);
+  drawAlembicMachine(ctx, t);
   drawAtmosphere(ctx, t, dt);
 };
 
