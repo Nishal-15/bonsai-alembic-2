@@ -670,6 +670,68 @@ body {
   cursor: not-allowed;
 }
 
+.tutorial-card {
+  align-self: flex-start;
+  width: min(90%, 340px);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(11, 22, 18, 0.88);
+  border: 1px solid rgba(217, 184, 108, 0.55);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 18px rgba(217, 184, 108, 0.16);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  animation: fadeIn 180ms ease-out;
+}
+
+.tutorial-card[hidden] {
+  display: none;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tutorial-step-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(217, 184, 108, 0.2);
+  border: 1px solid rgba(217, 184, 108, 0.45);
+  color: var(--accent-gold);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.tutorial-header strong {
+  font-size: 0.88rem;
+  color: #eef5e9;
+}
+
+.tutorial-text {
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.tutorial-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.hud-btn.tutorial-next {
+  border-color: rgba(140, 212, 158, 0.55);
+  background: linear-gradient(180deg, #3c7552, #285239);
+  color: #f6fbf3;
+}
+
+.tutorial-highlight {
+  box-shadow: 0 0 0 2px #f2dc96, 0 0 16px rgba(242, 220, 150, 0.55) !important;
+}
+
 .stage-banner {
   align-self: center;
   padding: 8px 16px;

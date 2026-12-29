@@ -67,6 +67,7 @@ const state = {
   activeScreen: 'menu-screen',
   paused: false,
   gameOver: false,
+  tutorialCompleted: false,
   settings: { ...DEFAULT_SETTINGS },
 };
 
@@ -78,6 +79,9 @@ const loadState = () => {
     if (typeof parsed.selectedLevelId === 'number') {
       const exists = LEVELS.some((lvl) => lvl.id === parsed.selectedLevelId);
       if (exists) state.selectedLevelId = parsed.selectedLevelId;
+    }
+    if (typeof parsed.tutorialCompleted === 'boolean') {
+      state.tutorialCompleted = parsed.tutorialCompleted;
     }
     if (parsed.settings && typeof parsed.settings === 'object') {
       state.settings = {
@@ -98,6 +102,7 @@ const saveState = () => {
       STORAGE_KEY,
       JSON.stringify({
         selectedLevelId: state.selectedLevelId,
+        tutorialCompleted: state.tutorialCompleted,
         settings: state.settings,
       })
     );
@@ -195,6 +200,11 @@ const showScreen = (screenId) => {
       resetSanctuary();
     }
     updateLevelDisplays();
+    if (!state.tutorialCompleted && !tutorialSystem.active) {
+      tutorialSystem.start();
+    }
+  } else if (tutorialSystem.active) {
+    tutorialSystem.clearHighlights();
   }
 };
 
@@ -1006,6 +1016,7 @@ const alembicMachine = {
       alembicMachine.empSystem.lastUsedSwitchId = id;
       alembicMachine.pipeNetwork.updateVaporRoutes();
       syncSwitchButtonsUI();
+      tutorialSystem.onSwitchToggle();
       return sw;
     },
     draw(context, t, glowEnabled) {
@@ -1850,6 +1861,7 @@ const bonsaiCanopy = {
 
     alembicMachine.pipeNetwork.updateVaporRoutes();
     syncPruneUI();
+    tutorialSystem.onPrune();
     playChime(740, 0.14);
     return true;
   },
@@ -1981,7 +1993,186 @@ const drawAlembicMachine = (context, t, dt) => {
   bonsaiCanopy.draw(context, t, glowEnabled);
   alembicMachine.switches.draw(context, t, glowEnabled);
   alembicMachine.empSystem.draw(context, glowEnabled);
+  tutorialSystem.draw(context, t);
 };
+
+// Interactive New-Player Tutorial
+const tutorialCard = document.getElementById('tutorial-card');
+const tutorialStepBadge = document.getElementById('tutorial-step-badge');
+const tutorialTitleEl = document.getElementById('tutorial-title');
+const tutorialTextEl = document.getElementById('tutorial-text');
+const btnTutorialNext = document.getElementById('btn-tutorial-next');
+
+const tutorialSystem = {
+  active: false,
+  stepIndex: 0,
+  steps: [
+    {
+      id: 'prune',
+      title: 'Prune Branch Knots',
+      text: 'Overgrown knots block vapor pipes. Click a pulsing knot (or press P) to select and prune it.',
+      hudSelector: '#prune-status-badge',
+      drawCanvas(context, t) {
+        const pulse = 1 + Math.sin(t * 5) * 0.12;
+        for (const branch of bonsaiCanopy.overgrownBranches) {
+          if (branch.pruned) continue;
+          context.strokeStyle = '#f2dc96';
+          context.lineWidth = 2;
+          context.setLineDash([5, 3]);
+          context.beginPath();
+          context.arc(branch.end.x, branch.end.y, 16 * pulse, 0, Math.PI * 2);
+          context.stroke();
+        }
+        context.setLineDash([]);
+      },
+    },
+    {
+      id: 'switches',
+      title: 'Switches & Vapor Routing',
+      text: 'Click switches 1–4 (or press keys 1–4) to route vapor through connected pipes. Watch out for EMP locks!',
+      hudSelector: '.switch-controls',
+      drawCanvas(context, t) {
+        const pulse = 1 + Math.sin(t * 5) * 0.12;
+        context.strokeStyle = '#f2dc96';
+        context.lineWidth = 2;
+        context.setLineDash([5, 3]);
+        for (const sw of alembicMachine.switches.items) {
+          context.beginPath();
+          context.arc(sw.x, sw.y, 15 * pulse, 0, Math.PI * 2);
+          context.stroke();
+        }
+        context.setLineDash([]);
+      },
+    },
+    {
+      id: 'condensation',
+      title: 'Vapor Condensation',
+      text: 'Vapor cools inside the glass chamber and turns into liquid droplets flowing into the Jade & Amber flasks.',
+      hudSelector: null,
+      drawCanvas(context, t) {
+        const pulse = Math.sin(t * 5) * 3;
+        context.strokeStyle = '#8ce4f0';
+        context.lineWidth = 2.2;
+        context.setLineDash([6, 4]);
+        context.strokeRect(698 - pulse, 368 - pulse, 58 + pulse * 2, 74 + pulse * 2);
+        context.setLineDash([]);
+      },
+    },
+    {
+      id: 'purity',
+      title: 'Collect Pure Elixir',
+      text: 'Prune all knots and keep the condenser active so only PURE elixir counts toward your flask goals.',
+      hudSelector: '.purity-stat',
+      drawCanvas(context, t) {
+        const pulse = Math.sin(t * 5) * 3;
+        context.strokeStyle = '#9ee8b8';
+        context.lineWidth = 2.2;
+        context.setLineDash([6, 4]);
+        context.strokeRect(764 - pulse, 462 - pulse, 108 + pulse * 2, 46 + pulse * 2);
+        context.setLineDash([]);
+      },
+    },
+    {
+      id: 'overheat',
+      title: 'Prevent Overheating',
+      text: 'Processing heats flasks! Close a switch when a flask turns HOT (≥75°C) so it cools before 100°C.',
+      hudSelector: '#overheat-warning-badge',
+      drawCanvas(context, t) {
+        const pulse = 1 + Math.sin(t * 6) * 0.14;
+        context.strokeStyle = '#ff9c70';
+        context.lineWidth = 2;
+        context.setLineDash([4, 3]);
+        for (const flask of alembicMachine.outputFlasks.flasks) {
+          context.beginPath();
+          context.arc(flask.x + flask.radius + 4, flask.y, 14 * pulse, 0, Math.PI * 2);
+          context.stroke();
+        }
+        context.setLineDash([]);
+      },
+    },
+  ],
+  start() {
+    this.active = true;
+    this.stepIndex = 0;
+    this.renderStep();
+  },
+  finish() {
+    this.active = false;
+    state.tutorialCompleted = true;
+    saveState();
+    this.clearHighlights();
+    if (tutorialCard) tutorialCard.hidden = true;
+    playChime(660, 0.14);
+  },
+  next() {
+    if (this.stepIndex >= this.steps.length - 1) {
+      this.finish();
+      return;
+    }
+    this.stepIndex += 1;
+    this.renderStep();
+    playChime(587.33, 0.1);
+  },
+  onPrune() {
+    if (this.active && this.steps[this.stepIndex]?.id === 'prune') {
+      this.next();
+    }
+  },
+  onSwitchToggle() {
+    if (this.active && this.steps[this.stepIndex]?.id === 'switches') {
+      this.next();
+    }
+  },
+  clearHighlights() {
+    for (const el of document.querySelectorAll('.tutorial-highlight')) {
+      el.classList.remove('tutorial-highlight');
+    }
+  },
+  renderStep() {
+    if (!tutorialCard) return;
+    const step = this.steps[this.stepIndex];
+    if (!step) return;
+
+    this.clearHighlights();
+    tutorialCard.hidden = false;
+    if (tutorialStepBadge) {
+      tutorialStepBadge.textContent = `Step ${this.stepIndex + 1} / ${this.steps.length}`;
+    }
+    if (tutorialTitleEl) tutorialTitleEl.textContent = step.title;
+    if (tutorialTextEl) tutorialTextEl.textContent = step.text;
+    if (btnTutorialNext) {
+      btnTutorialNext.textContent = this.stepIndex === this.steps.length - 1 ? 'Finish' : 'Next';
+    }
+    if (step.hudSelector) {
+      const target = document.querySelector(step.hudSelector);
+      if (target && !target.hidden) {
+        target.classList.add('tutorial-highlight');
+      }
+    }
+  },
+  draw(context, t) {
+    if (!this.active || state.activeScreen !== 'play-screen') return;
+    const step = this.steps[this.stepIndex];
+    if (!step?.drawCanvas) return;
+    context.save();
+    step.drawCanvas(context, t);
+    context.restore();
+  },
+};
+
+document.getElementById('btn-tutorial-next')?.addEventListener('click', () => {
+  tutorialSystem.next();
+});
+
+document.getElementById('btn-tutorial-skip')?.addEventListener('click', () => {
+  tutorialSystem.finish();
+});
+
+document.getElementById('btn-hud-tutorial')?.addEventListener('click', () => {
+  if (state.paused) resumeGame();
+  tutorialSystem.start();
+  playChime(587.33, 0.12);
+});
 
 // Interactive mouse & keyboard switch + pruning controls
 const switchButtons = document.querySelectorAll('.switch-btn');
