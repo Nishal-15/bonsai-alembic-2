@@ -428,6 +428,26 @@ body {
   font-size: clamp(0.9rem, 1.4vw, 1.08rem);
 }
 
+.hud-objective {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent-jade-bright);
+}
+
+.hud-objective.complete {
+  color: var(--accent-gold);
+}
+
+.hud-btn.pause-btn {
+  border-color: rgba(217, 184, 108, 0.45);
+  color: #f6e4b8;
+}
+
+.pause-panel {
+  max-width: 460px;
+}
+
 .hud-actions {
   display: flex;
   gap: 8px;

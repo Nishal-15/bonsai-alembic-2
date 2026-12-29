@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS = {
 const state = {
   selectedLevelId: 1,
   activeScreen: 'menu-screen',
+  paused: false,
   gameOver: false,
   settings: { ...DEFAULT_SETTINGS },
 };
@@ -327,7 +328,12 @@ document.getElementById('btn-reset-settings')?.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.activeScreen !== 'menu-screen') {
+  if (e.key !== 'Escape') return;
+  if (state.activeScreen === 'play-screen') {
+    pauseGame();
+  } else if (state.activeScreen === 'pause-screen') {
+    resumeGame();
+  } else if (state.activeScreen !== 'menu-screen') {
     playChime(440, 0.1);
     showScreen('menu-screen');
   }
@@ -1955,13 +1961,15 @@ const bonsaiCanopy = {
 
 const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
-  alembicMachine.empSystem.update(dt);
-  alembicMachine.vaporParticles.update(dt);
-  alembicMachine.condensationChamber.update(dt);
-  alembicMachine.liquidDroplets.update(dt);
-  alembicMachine.outputFlasks.update(dt);
-  alembicMachine.elixirPurity.update(dt);
-  bonsaiCanopy.update(dt);
+  if (!state.paused && !state.gameOver) {
+    alembicMachine.empSystem.update(dt);
+    alembicMachine.vaporParticles.update(dt);
+    alembicMachine.condensationChamber.update(dt);
+    alembicMachine.liquidDroplets.update(dt);
+    alembicMachine.outputFlasks.update(dt);
+    alembicMachine.elixirPurity.update(dt);
+    bonsaiCanopy.update(dt);
+  }
 
   alembicMachine.pipeNetwork.draw(context, t, glowEnabled);
   alembicMachine.vaporParticles.draw(context, t, glowEnabled);
@@ -1994,6 +2002,7 @@ const syncPruneUI = () => {
   if (btnRegrow) {
     btnRegrow.hidden = remaining > 0;
   }
+  syncObjectiveUI();
 };
 
 btnPruneSelected?.addEventListener('click', () => {
@@ -2161,6 +2170,57 @@ const triggerOverheatLoss = (flask) => {
 };
 
 const empStatusBadge = document.getElementById('emp-status-badge');
+const hudObjectiveEl = document.getElementById('hud-objective');
+const pauseSummaryEl = document.getElementById('pause-summary');
+
+const syncObjectiveUI = () => {
+  if (!hudObjectiveEl) return;
+  const remaining = bonsaiCanopy.overgrownBranches.filter((b) => !b.pruned).length;
+  const totalPure = alembicMachine.outputFlasks.flasks.reduce((sum, f) => sum + f.currentAmount, 0);
+  const totalReq = alembicMachine.outputFlasks.flasks.reduce((sum, f) => sum + f.requiredAmount, 0);
+
+  if (remaining > 0) {
+    hudObjectiveEl.textContent = `Objective: Prune ${remaining} knot${remaining > 1 ? 's' : ''} • Pure ${totalPure}/${totalReq}`;
+    hudObjectiveEl.classList.remove('complete');
+  } else if (totalPure < totalReq) {
+    hudObjectiveEl.textContent = `Objective: Collect Pure Elixir (${totalPure}/${totalReq}) • Keep <100°C`;
+    hudObjectiveEl.classList.remove('complete');
+  } else {
+    hudObjectiveEl.textContent = 'Objective Complete! All Pure Elixirs Harvested';
+    hudObjectiveEl.classList.add('complete');
+  }
+};
+
+const pauseGame = () => {
+  if (state.activeScreen !== 'play-screen' || state.gameOver) return;
+  state.paused = true;
+  if (pauseSummaryEl) {
+    const level = getSelectedLevel();
+    const purity = alembicMachine.elixirPurity.getPurityPercent();
+    const purityText = purity === null ? '--%' : `${purity}%`;
+    pauseSummaryEl.textContent = `${level.id}. ${level.name} • Purity: ${purityText} • ${hudObjectiveEl?.textContent || ''}`;
+  }
+  playChime(440, 0.1);
+  showScreen('pause-screen');
+};
+
+const resumeGame = () => {
+  if (!state.paused) return;
+  state.paused = false;
+  playChime(587.33, 0.1);
+  showScreen('play-screen');
+};
+
+document.getElementById('btn-hud-pause')?.addEventListener('click', pauseGame);
+document.getElementById('btn-resume')?.addEventListener('click', resumeGame);
+document.getElementById('btn-pause-restart')?.addEventListener('click', () => {
+  resetSanctuary();
+  showScreen('play-screen');
+});
+document.getElementById('btn-pause-menu')?.addEventListener('click', () => {
+  state.paused = false;
+  showScreen('menu-screen');
+});
 
 const syncEmpUI = () => {
   if (!empStatusBadge) return;
@@ -2177,6 +2237,7 @@ const syncEmpUI = () => {
 };
 
 const resetSanctuary = () => {
+  state.paused = false;
   state.gameOver = false;
   alembicMachine.liquidDroplets.items = [];
   alembicMachine.condensationChamber.chamberDroplets = [];
@@ -2251,6 +2312,7 @@ const syncCollectionUI = () => {
   if (harvestCompleteBadge) {
     harvestCompleteBadge.hidden = !allComplete;
   }
+  syncObjectiveUI();
 };
 
 btnResetFlasks?.addEventListener('click', () => {
