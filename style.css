@@ -527,6 +527,40 @@ body {
   display: none;
 }
 
+.purity-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 28, 24, 0.9);
+  border: 1px solid rgba(154, 198, 158, 0.28);
+  font-size: 0.72rem;
+}
+
+.purity-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+#purity-percent {
+  color: var(--accent-jade-bright);
+  font-weight: 700;
+}
+
+#purity-percent.warn {
+  color: var(--accent-gold);
+}
+
+#purity-percent.impure {
+  color: #eb8a82;
+}
+
+#purity-counts {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
 .stage-banner {
   align-self: center;
   padding: 8px 16px;
