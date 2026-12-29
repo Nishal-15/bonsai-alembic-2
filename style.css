@@ -523,6 +523,55 @@ body {
   color: #d8a6a0;
 }
 
+.prune-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(217, 184, 108, 0.14);
+  border: 1px solid rgba(217, 184, 108, 0.42);
+  color: var(--accent-gold);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.prune-badge.clear {
+  background: rgba(111, 181, 131, 0.16);
+  border-color: rgba(140, 212, 158, 0.45);
+  color: var(--accent-jade-bright);
+}
+
+.prune-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-gold);
+  background: linear-gradient(180deg, #735a2b, #4f3d1c);
+  color: #f8f2df;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 140ms ease;
+}
+
+.prune-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.prune-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.prune-btn.subtle {
+  border-color: rgba(154, 198, 158, 0.35);
+  background: rgba(24, 42, 34, 0.85);
+  color: var(--text-main);
+}
+
+.prune-btn[hidden] {
+  display: none;
+}
+
 .stage-banner p {
   font-size: clamp(0.78rem, 1.2vw, 0.9rem);
   color: var(--text-main);
