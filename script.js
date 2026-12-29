@@ -735,6 +735,34 @@ const drawDecorativeElements = (context, t) => {
   }
 };
 
+const samplePolyline = (points, progress) => {
+  if (points.length === 0) return { x: 0, y: 0 };
+  if (points.length === 1) return points[0];
+
+  const lengths = [];
+  let total = 0;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const dx = points[i + 1].x - points[i].x;
+    const dy = points[i + 1].y - points[i].y;
+    const len = Math.hypot(dx, dy);
+    lengths.push(len);
+    total += len;
+  }
+
+  let target = Math.max(0, Math.min(1, progress)) * total;
+  for (let i = 0; i < lengths.length; i += 1) {
+    if (target <= lengths[i] || i === lengths.length - 1) {
+      const segRatio = lengths[i] === 0 ? 0 : target / lengths[i];
+      return {
+        x: points[i].x + (points[i + 1].x - points[i].x) * segRatio,
+        y: points[i].y + (points[i + 1].y - points[i].y) * segRatio,
+      };
+    }
+    target -= lengths[i];
+  }
+  return points[points.length - 1];
+};
+
 const alembicMachine = {
   vaporInput: {
     x: 656,
@@ -797,38 +825,54 @@ const alembicMachine = {
   branchingPipes: {
     copperColor: '#b9894c',
     highlightColor: '#e2ba7a',
-    segments: [
-      // Vapor riser -> condensation chamber
-      [
-        { x: 656, y: 442 },
-        { x: 656, y: 394 },
-        { x: 714, y: 394 },
-      ],
-      // Condenser outlet -> Branch A (left output flask)
-      [
-        { x: 762, y: 414 },
-        { x: 802, y: 414 },
-        { x: 802, y: 462 },
-      ],
-      // Branching T-junction -> Branch B (right output flask)
-      [
-        { x: 782, y: 414 },
-        { x: 842, y: 414 },
-        { x: 842, y: 464 },
-      ],
+    hoveredValveId: null,
+    routes: [
+      {
+        id: 'main',
+        points: [
+          { x: 656, y: 442 },
+          { x: 656, y: 394 },
+          { x: 714, y: 394 },
+        ],
+        valve: { id: 'main', x: 656, y: 394, open: true },
+        particleColor: 'rgba(154, 244, 194, 0.92)',
+        glowColor: 'rgba(116, 228, 166, 0.45)',
+      },
+      {
+        id: 'left',
+        points: [
+          { x: 762, y: 414 },
+          { x: 802, y: 414 },
+          { x: 802, y: 462 },
+        ],
+        valve: { id: 'left', x: 802, y: 414, open: true },
+        particleColor: 'rgba(132, 238, 178, 0.92)',
+        glowColor: 'rgba(116, 224, 158, 0.45)',
+      },
+      {
+        id: 'right',
+        points: [
+          { x: 762, y: 414 },
+          { x: 842, y: 414 },
+          { x: 842, y: 464 },
+        ],
+        valve: { id: 'right', x: 842, y: 414, open: true },
+        particleColor: 'rgba(246, 198, 118, 0.92)',
+        glowColor: 'rgba(232, 174, 92, 0.45)',
+      },
     ],
-    joints: [
-      { x: 656, y: 394 },
-      { x: 782, y: 414 },
-      { x: 802, y: 414 },
-      { x: 842, y: 414 },
-    ],
+    tJunction: { x: 782, y: 414 },
+    isRouteBlocked(routeIndex) {
+      if (!this.routes[0].valve.open) return true;
+      return !this.routes[routeIndex].valve.open;
+    },
     draw(context, t, glowEnabled) {
       context.save();
       context.lineCap = 'round';
       context.lineJoin = 'round';
 
-      for (const path of this.segments) {
+      for (const route of this.routes) {
+        const path = route.points;
         // Outer copper pipe
         context.strokeStyle = this.copperColor;
         context.lineWidth = 6;
@@ -845,23 +889,91 @@ const alembicMachine = {
         context.stroke();
       }
 
-      // Brass pipe joints / valves
-      for (const joint of this.joints) {
-        context.fillStyle = '#d4a660';
+      // T-junction fitting
+      context.fillStyle = '#d4a660';
+      context.beginPath();
+      context.arc(this.tJunction.x, this.tJunction.y, 4.5, 0, Math.PI * 2);
+      context.fill();
+
+      // Interactive route valves (open vs blocked)
+      for (const route of this.routes) {
+        const { valve } = route;
+        const isHovered = this.hoveredValveId === valve.id;
+
+        if (glowEnabled) {
+          const pulse = 0.85 + Math.sin(t * 3) * 0.15;
+          context.fillStyle = valve.open
+            ? `rgba(140, 212, 158, ${(0.28 * pulse).toFixed(2)})`
+            : `rgba(224, 108, 100, ${(0.38 * pulse).toFixed(2)})`;
+          context.beginPath();
+          context.arc(valve.x, valve.y, isHovered ? 13 : 10, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        context.fillStyle = valve.open ? '#3d7552' : '#7a2e2a';
+        context.strokeStyle = isHovered ? '#f0d890' : '#d4a660';
+        context.lineWidth = isHovered ? 2.2 : 1.6;
         context.beginPath();
-        context.arc(joint.x, joint.y, 4.5, 0, Math.PI * 2);
+        context.arc(valve.x, valve.y, 6, 0, Math.PI * 2);
         context.fill();
+        context.stroke();
+
+        // Valve handle crossbar (horizontal = open, vertical = blocked)
+        context.strokeStyle = '#eef5e9';
+        context.lineWidth = 1.6;
+        context.beginPath();
+        if (valve.open) {
+          context.moveTo(valve.x - 3.5, valve.y);
+          context.lineTo(valve.x + 3.5, valve.y);
+        } else {
+          context.moveTo(valve.x, valve.y - 3.5);
+          context.lineTo(valve.x, valve.y + 3.5);
+        }
+        context.stroke();
       }
 
-      // Animated vapor / distillate pulses along the first segment
-      const p = (t * 0.65) % 1;
-      const vx = p < 0.45 ? 656 : 656 + ((p - 0.45) / 0.55) * 58;
-      const vy = p < 0.45 ? 442 - (p / 0.45) * 48 : 394;
+      context.restore();
+    },
+  },
 
+  vaporParticles: {
+    items: Array.from({ length: 24 }, (_, i) => ({
+      routeIndex: i % 3,
+      progress: ((i * 0.137) % 1),
+      speed: 0.24 + (i % 4) * 0.04,
+      radius: 2.3 + (i % 3) * 0.65,
+      phase: i * 0.9,
+    })),
+    update(dt) {
+      for (const p of this.items) {
+        if (!alembicMachine.branchingPipes.isRouteBlocked(p.routeIndex)) {
+          p.progress = (p.progress + p.speed * dt) % 1;
+        }
+      }
+    },
+    draw(context, t, glowEnabled) {
+      context.save();
       if (glowEnabled) {
-        context.fillStyle = 'rgba(164, 240, 196, 0.85)';
+        context.globalCompositeOperation = 'lighter';
+      }
+
+      for (const p of this.items) {
+        const route = alembicMachine.branchingPipes.routes[p.routeIndex];
+        const pos = samplePolyline(route.points, p.progress);
+        const blocked = alembicMachine.branchingPipes.isRouteBlocked(p.routeIndex);
+        const shimmer = 0.78 + 0.22 * Math.sin(t * 4 + p.phase);
+        const r = p.radius * shimmer;
+
+        if (glowEnabled) {
+          context.fillStyle = blocked ? 'rgba(224, 128, 108, 0.35)' : route.glowColor;
+          context.beginPath();
+          context.arc(pos.x, pos.y, r * 2.4, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        context.fillStyle = blocked ? 'rgba(240, 162, 138, 0.85)' : route.particleColor;
         context.beginPath();
-        context.arc(vx, vy, 3, 0, Math.PI * 2);
+        context.arc(pos.x, pos.y, r, 0, Math.PI * 2);
         context.fill();
       }
 
@@ -914,9 +1026,11 @@ const alembicMachine = {
       }
       context.stroke();
 
-      // Falling condensation droplet inside chamber
-      const dropY = y + 14 + ((t * 28) % (height - 24));
-      context.fillStyle = 'rgba(182, 244, 232, 0.85)';
+      // Falling condensation droplet inside chamber (pauses when main route is blocked)
+      const mainOpen = alembicMachine.branchingPipes.routes[0].valve.open;
+      const dropProgress = mainOpen ? ((t * 28) % (height - 24)) : (height - 24) * 0.5;
+      const dropY = y + 14 + dropProgress;
+      context.fillStyle = mainOpen ? 'rgba(182, 244, 232, 0.85)' : 'rgba(182, 244, 232, 0.35)';
       context.beginPath();
       context.arc(centerX + 8, dropY, 2.2, 0, Math.PI * 2);
       context.fill();
@@ -992,13 +1106,56 @@ const alembicMachine = {
   },
 };
 
-const drawAlembicMachine = (context, t) => {
+const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
+  alembicMachine.vaporParticles.update(dt);
   alembicMachine.branchingPipes.draw(context, t, glowEnabled);
+  alembicMachine.vaporParticles.draw(context, t, glowEnabled);
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
 };
+
+// Interactive canvas valve controls
+const getCanvasCoords = (event) => {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+  };
+};
+
+const findValveAt = (x, y) => {
+  for (const route of alembicMachine.branchingPipes.routes) {
+    const { valve } = route;
+    if (Math.hypot(x - valve.x, y - valve.y) <= 16) {
+      return valve;
+    }
+  }
+  return null;
+};
+
+canvas.addEventListener('mousemove', (e) => {
+  if (state.activeScreen !== 'play-screen') {
+    alembicMachine.branchingPipes.hoveredValveId = null;
+    canvas.style.cursor = 'default';
+    return;
+  }
+  const { x, y } = getCanvasCoords(e);
+  const valve = findValveAt(x, y);
+  alembicMachine.branchingPipes.hoveredValveId = valve ? valve.id : null;
+  canvas.style.cursor = valve ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('click', (e) => {
+  if (state.activeScreen !== 'play-screen') return;
+  const { x, y } = getCanvasCoords(e);
+  const valve = findValveAt(x, y);
+  if (valve) {
+    valve.open = !valve.open;
+    playChime(valve.open ? 620 : 320, 0.12);
+  }
+});
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;
@@ -1104,7 +1261,7 @@ const render = (t, dt) => {
   );
 
   drawDecorativeElements(ctx, t);
-  drawAlembicMachine(ctx, t);
+  drawAlembicMachine(ctx, t, dt);
   drawAtmosphere(ctx, t, dt);
 };
 
