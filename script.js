@@ -992,7 +992,12 @@ const alembicMachine = {
     toggle(id) {
       const sw = this.items.find((item) => item.id === id);
       if (!sw) return null;
+      if (alembicMachine.empSystem.isSwitchLocked(id)) {
+        playChime(190, 0.08);
+        return null;
+      }
       sw.active = !sw.active;
+      alembicMachine.empSystem.lastUsedSwitchId = id;
       alembicMachine.pipeNetwork.updateVaporRoutes();
       syncSwitchButtonsUI();
       return sw;
@@ -1001,30 +1006,35 @@ const alembicMachine = {
       context.save();
       for (let i = 0; i < this.items.length; i += 1) {
         const sw = this.items[i];
+        const isLocked = alembicMachine.empSystem.isSwitchLocked(sw.id);
         const isHovered = this.hoveredId === sw.id;
         const isFocused = state.activeScreen === 'play-screen' && this.focusedIndex === i;
 
         if (glowEnabled) {
           const pulse = 0.85 + Math.sin(t * 3 + i) * 0.15;
-          context.fillStyle = sw.active
-            ? `rgba(128, 224, 164, ${(0.34 * pulse).toFixed(2)})`
-            : `rgba(224, 108, 100, ${(0.36 * pulse).toFixed(2)})`;
+          if (isLocked) {
+            context.fillStyle = `rgba(186, 128, 255, ${(0.45 * pulse).toFixed(2)})`;
+          } else {
+            context.fillStyle = sw.active
+              ? `rgba(128, 224, 164, ${(0.34 * pulse).toFixed(2)})`
+              : `rgba(224, 108, 100, ${(0.36 * pulse).toFixed(2)})`;
+          }
           context.beginPath();
-          context.arc(sw.x, sw.y, isHovered || isFocused ? 14 : 11, 0, Math.PI * 2);
+          context.arc(sw.x, sw.y, isHovered || isFocused || isLocked ? 14 : 11, 0, Math.PI * 2);
           context.fill();
         }
 
         // Switch housing
-        context.fillStyle = sw.active ? '#2c5c40' : '#632825';
-        context.strokeStyle = isHovered || isFocused ? '#f2dc96' : '#d4a660';
-        context.lineWidth = isHovered || isFocused ? 2.2 : 1.5;
+        context.fillStyle = isLocked ? '#462869' : (sw.active ? '#2c5c40' : '#632825');
+        context.strokeStyle = isLocked ? '#d4a6ff' : (isHovered || isFocused ? '#f2dc96' : '#d4a660');
+        context.lineWidth = isHovered || isFocused || isLocked ? 2.2 : 1.5;
         context.beginPath();
         context.roundRect(sw.x - 8, sw.y - 8, 16, 16, 5);
         context.fill();
         context.stroke();
 
         // Lever toggle arm
-        context.strokeStyle = '#eef5e9';
+        context.strokeStyle = isLocked ? '#e8d4ff' : '#eef5e9';
         context.lineWidth = 2;
         context.lineCap = 'round';
         context.beginPath();
@@ -1032,17 +1042,109 @@ const alembicMachine = {
         context.lineTo(sw.x + (sw.active ? 5 : -5), sw.y - 5);
         context.stroke();
 
+        // EMP lock countdown label above locked switch
+        if (isLocked) {
+          const secs = Math.ceil(alembicMachine.empSystem.lockRemaining);
+          context.fillStyle = '#ebd4ff';
+          context.font = '700 8px system-ui, sans-serif';
+          context.textAlign = 'center';
+          context.fillText(`LOCK ${secs}s`, sw.x, sw.y - 13);
+        }
+
         // Key number badge
         context.fillStyle = 'rgba(10, 18, 15, 0.88)';
         context.beginPath();
         context.roundRect(sw.x - 6, sw.y + 9, 12, 11, 3);
         context.fill();
-        context.fillStyle = sw.active ? '#9ee8b8' : '#eba49c';
+        context.fillStyle = isLocked ? '#d4a6ff' : (sw.active ? '#9ee8b8' : '#eba49c');
         context.font = '700 8px system-ui, sans-serif';
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         context.fillText(sw.key, sw.x, sw.y + 15);
       }
+      context.restore();
+    },
+  },
+
+  empSystem: {
+    pulseInterval: 18,
+    timeUntilPulse: 18,
+    lockDuration: 6,
+    lockRemaining: 0,
+    lockedSwitchId: null,
+    lastUsedSwitchId: 'main',
+    waveProgress: 0,
+    isSwitchLocked(id) {
+      return this.lockedSwitchId === id && this.lockRemaining > 0;
+    },
+    triggerPulse() {
+      const targetId = this.lastUsedSwitchId || alembicMachine.switches.items[0].id;
+      this.lockedSwitchId = targetId;
+      this.lockRemaining = this.lockDuration;
+      this.timeUntilPulse = this.pulseInterval;
+      this.waveProgress = 0.01;
+      syncSwitchButtonsUI();
+      syncEmpUI();
+      playChime(280, 0.25);
+    },
+    reset() {
+      this.timeUntilPulse = this.pulseInterval;
+      this.lockRemaining = 0;
+      this.lockedSwitchId = null;
+      this.lastUsedSwitchId = 'main';
+      this.waveProgress = 0;
+      syncEmpUI();
+    },
+    update(dt) {
+      if (this.waveProgress > 0) {
+        this.waveProgress += 1.4 * dt;
+        if (this.waveProgress >= 1) {
+          this.waveProgress = 0;
+        }
+      }
+
+      if (state.activeScreen !== 'play-screen' || state.gameOver) return;
+
+      const prevPulseSec = Math.ceil(this.timeUntilPulse);
+      const prevLockSec = Math.ceil(this.lockRemaining);
+
+      if (this.lockRemaining > 0) {
+        this.lockRemaining = Math.max(0, this.lockRemaining - dt);
+        if (this.lockRemaining === 0) {
+          this.lockedSwitchId = null;
+          syncSwitchButtonsUI();
+          syncEmpUI();
+          playChime(700, 0.12);
+        }
+      }
+
+      this.timeUntilPulse -= dt;
+      if (this.timeUntilPulse <= 0) {
+        this.triggerPulse();
+        return;
+      }
+
+      if (
+        Math.ceil(this.timeUntilPulse) !== prevPulseSec ||
+        Math.ceil(this.lockRemaining) !== prevLockSec
+      ) {
+        syncEmpUI();
+      }
+    },
+    draw(context, glowEnabled) {
+      if (this.waveProgress <= 0 || !glowEnabled) return;
+      const targetSw = alembicMachine.switches.items.find((s) => s.id === this.lockedSwitchId);
+      const cx = targetSw ? targetSw.x : 748;
+      const cy = targetSw ? targetSw.y : 420;
+      const radius = 14 + this.waveProgress * 170;
+      const alpha = (1 - this.waveProgress) * 0.65;
+
+      context.save();
+      context.strokeStyle = `rgba(176, 128, 255, ${alpha.toFixed(2)})`;
+      context.lineWidth = 3 * (1 - this.waveProgress * 0.6);
+      context.beginPath();
+      context.arc(cx, cy, radius, 0, Math.PI * 2);
+      context.stroke();
       context.restore();
     },
   },
@@ -1853,6 +1955,7 @@ const bonsaiCanopy = {
 
 const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
+  alembicMachine.empSystem.update(dt);
   alembicMachine.vaporParticles.update(dt);
   alembicMachine.condensationChamber.update(dt);
   alembicMachine.liquidDroplets.update(dt);
@@ -1869,6 +1972,7 @@ const drawAlembicMachine = (context, t, dt) => {
   alembicMachine.elixirPurity.draw(context);
   bonsaiCanopy.draw(context, t, glowEnabled);
   alembicMachine.switches.draw(context, t, glowEnabled);
+  alembicMachine.empSystem.draw(context, glowEnabled);
 };
 
 // Interactive mouse & keyboard switch + pruning controls
@@ -1907,11 +2011,13 @@ const syncSwitchButtonsUI = () => {
     const id = btn.getAttribute('data-switch');
     const sw = alembicMachine.switches.items.find((item) => item.id === id);
     if (!sw) continue;
-    btn.classList.toggle('active', sw.active);
-    btn.classList.toggle('inactive', !sw.active);
+    const isLocked = alembicMachine.empSystem.isSwitchLocked(id);
+    btn.classList.toggle('active', sw.active && !isLocked);
+    btn.classList.toggle('inactive', !sw.active && !isLocked);
+    btn.classList.toggle('locked', isLocked);
     const label = btn.querySelector('.switch-state');
     if (label) {
-      label.textContent = sw.active ? 'ACTIVE' : 'INACTIVE';
+      label.textContent = isLocked ? 'LOCKED' : (sw.active ? 'ACTIVE' : 'INACTIVE');
     }
   }
 };
@@ -2054,6 +2160,22 @@ const triggerOverheatLoss = (flask) => {
   showScreen('gameover-screen');
 };
 
+const empStatusBadge = document.getElementById('emp-status-badge');
+
+const syncEmpUI = () => {
+  if (!empStatusBadge) return;
+  const { lockedSwitchId, lockRemaining, timeUntilPulse } = alembicMachine.empSystem;
+  if (lockedSwitchId && lockRemaining > 0) {
+    const sw = alembicMachine.switches.items.find((item) => item.id === lockedSwitchId);
+    const label = sw ? `${sw.key} ${sw.label}` : lockedSwitchId;
+    empStatusBadge.textContent = `EMP LOCK [${label}]: ${Math.ceil(lockRemaining)}s`;
+    empStatusBadge.classList.add('locked');
+  } else {
+    empStatusBadge.textContent = `EMP: ${Math.max(1, Math.ceil(timeUntilPulse))}s`;
+    empStatusBadge.classList.remove('locked');
+  }
+};
+
 const resetSanctuary = () => {
   state.gameOver = false;
   alembicMachine.liquidDroplets.items = [];
@@ -2061,6 +2183,7 @@ const resetSanctuary = () => {
   for (const sw of alembicMachine.switches.items) {
     sw.active = true;
   }
+  alembicMachine.empSystem.reset();
   bonsaiCanopy.regrowAll();
   alembicMachine.outputFlasks.resetAll();
   syncSwitchButtonsUI();
@@ -2138,6 +2261,7 @@ alembicMachine.pipeNetwork.updateVaporRoutes();
 syncSwitchButtonsUI();
 syncPruneUI();
 syncCollectionUI();
+syncEmpUI();
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;

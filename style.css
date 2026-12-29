@@ -624,6 +624,32 @@ body {
   color: var(--text-muted);
 }
 
+.emp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(68, 128, 168, 0.18);
+  border: 1px solid rgba(114, 198, 236, 0.45);
+  color: #9ee0fa;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.emp-badge.locked {
+  background: rgba(122, 72, 178, 0.28);
+  border-color: #c896ff;
+  color: #ebd4ff;
+  animation: pulseWarn 650ms ease-in-out infinite alternate;
+}
+
+.switch-btn.locked {
+  border-color: #c896ff;
+  background: rgba(62, 36, 92, 0.88);
+  color: #e6ccff;
+  cursor: not-allowed;
+}
+
 .stage-banner {
   align-self: center;
   padding: 8px 16px;
