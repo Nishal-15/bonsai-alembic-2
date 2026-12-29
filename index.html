@@ -12,6 +12,159 @@
     <canvas id="game-canvas" width="1280" height="720">
       Your browser does not support the HTML5 canvas element.
     </canvas>
+
+    <div id="ui-overlay">
+      <!-- Main Menu -->
+      <section id="menu-screen" class="screen active" aria-label="Main Menu">
+        <div class="menu-panel">
+          <div class="emblem" aria-hidden="true">
+            <span class="emblem-leaf"></span>
+            <span class="emblem-flask"></span>
+            <span class="emblem-leaf right"></span>
+          </div>
+
+          <h1 class="game-title">Bonsai Alembic</h1>
+          <p class="game-subtitle">Miniature Garden &amp; Botanical Alchemy</p>
+
+          <nav class="menu-nav" aria-label="Main navigation">
+            <button id="btn-play" class="menu-btn primary" type="button">
+              <span class="btn-icon" aria-hidden="true">&#9654;</span>
+              <span>Play</span>
+            </button>
+            <button id="btn-levels" class="menu-btn" type="button">
+              <span class="btn-icon" aria-hidden="true">&#10047;</span>
+              <span>Level Selection</span>
+            </button>
+            <button id="btn-instructions" class="menu-btn" type="button">
+              <span class="btn-icon" aria-hidden="true">&#9782;</span>
+              <span>Instructions</span>
+            </button>
+            <button id="btn-settings" class="menu-btn" type="button">
+              <span class="btn-icon" aria-hidden="true">&#9881;</span>
+              <span>Settings</span>
+            </button>
+          </nav>
+
+          <div class="menu-footer">
+            <span id="selected-level-badge">Selected: 1. Moss Courtyard</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Level Selection Screen -->
+      <section id="levels-screen" class="screen" aria-label="Level Selection" hidden>
+        <div class="modal-panel wide">
+          <header class="panel-header">
+            <h2>Garden Sanctuary Levels</h2>
+            <p>Choose a miniature sanctuary to cultivate and distill.</p>
+          </header>
+
+          <div id="level-grid" class="level-grid" role="list"></div>
+
+          <footer class="panel-actions">
+            <button class="menu-btn back-btn" data-target="menu-screen" type="button">Back to Menu</button>
+            <button id="btn-play-selected" class="menu-btn primary" type="button">Enter Selected Garden</button>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Instructions Screen -->
+      <section id="instructions-screen" class="screen" aria-label="Instructions" hidden>
+        <div class="modal-panel">
+          <header class="panel-header">
+            <h2>Gardener's Guide</h2>
+            <p>Tend your miniature bonsai and distill rare botanical essences.</p>
+          </header>
+
+          <div class="instructions-content">
+            <div class="guide-card">
+              <h3>1. Cultivate &amp; Prune</h3>
+              <p>Shape branches and nourish roots with balanced water and moonlight to guide healthy bonsai growth.</p>
+            </div>
+            <div class="guide-card">
+              <h3>2. Distill in the Alembic</h3>
+              <p>Harvest dew, blossoms, and moss essence to brew tranquil elixirs in your glass alembic.</p>
+            </div>
+            <div class="guide-card">
+              <h3>3. Harmony &amp; Controls</h3>
+              <p>Use your mouse or touch to select tools and interact with the garden. Press <strong>Esc</strong> anytime to return to the menu.</p>
+            </div>
+          </div>
+
+          <footer class="panel-actions">
+            <button class="menu-btn back-btn" data-target="menu-screen" type="button">Back to Menu</button>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Settings Screen -->
+      <section id="settings-screen" class="screen" aria-label="Settings" hidden>
+        <div class="modal-panel">
+          <header class="panel-header">
+            <h2>Garden Settings</h2>
+            <p>Customize atmosphere, visual effects, and audio.</p>
+          </header>
+
+          <div class="settings-list">
+            <label class="setting-row" for="toggle-sfx">
+              <span class="setting-info">
+                <strong>Sound Effects</strong>
+                <small>Soft botanical chimes on menu interactions</small>
+              </span>
+              <input id="toggle-sfx" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row" for="range-volume">
+              <span class="setting-info">
+                <strong>Master Volume</strong>
+                <small id="volume-value">70%</small>
+              </span>
+              <input id="range-volume" type="range" min="0" max="100" value="70" />
+            </label>
+
+            <label class="setting-row" for="toggle-particles">
+              <span class="setting-info">
+                <strong>Fireflies &amp; Petals</strong>
+                <small>Drifting ambient garden particles</small>
+              </span>
+              <input id="toggle-particles" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row" for="toggle-glow">
+              <span class="setting-info">
+                <strong>Lantern &amp; Moon Glow</strong>
+                <small>Warm atmospheric lighting effects</small>
+              </span>
+              <input id="toggle-glow" type="checkbox" checked />
+            </label>
+          </div>
+
+          <footer class="panel-actions">
+            <button id="btn-reset-settings" class="menu-btn subtle" type="button">Reset Defaults</button>
+            <button class="menu-btn back-btn" data-target="menu-screen" type="button">Back to Menu</button>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Active Garden / Play Screen -->
+      <section id="play-screen" class="screen" aria-label="Active Garden" hidden>
+        <header class="hud-bar">
+          <div class="hud-title">
+            <span class="hud-label">Current Sanctuary</span>
+            <strong id="active-level-name">1. Moss Courtyard</strong>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-hud-levels" class="hud-btn" type="button">Levels</button>
+            <button id="btn-hud-menu" class="hud-btn" type="button">Main Menu</button>
+          </div>
+        </header>
+
+        <div class="stage-banner">
+          <p id="active-level-desc">A quiet stone courtyard carpeted with velvet moss and morning dew.</p>
+          <span class="stage-tag">Garden Ready &bull; Gameplay Coming Soon</span>
+        </div>
+      </section>
+    </div>
   </main>
 </body>
 </html>
