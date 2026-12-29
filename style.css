@@ -452,10 +452,11 @@ body {
 
 .stage-banner {
   align-self: center;
-  padding: 10px 18px;
-  border-radius: 12px;
-  background: rgba(10, 19, 15, 0.74);
-  border: 1px solid rgba(154, 198, 158, 0.2);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(10, 19, 15, 0.72);
+  border: 1px solid rgba(154, 198, 158, 0.22);
+  backdrop-filter: blur(8px);
   text-align: center;
   pointer-events: auto;
 }
