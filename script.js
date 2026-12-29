@@ -886,12 +886,10 @@ const alembicMachine = {
       if (!route) return false;
       return route.pipeIds.every((id) => this.pipes[id]?.active);
     },
-    getRoutePoints(routeKey) {
-      const route = this.routes[routeKey];
-      if (!route) return [];
+    getPipePoints(pipeIds) {
       const points = [];
-      for (let i = 0; i < route.pipeIds.length; i += 1) {
-        const pipe = this.pipes[route.pipeIds[i]];
+      for (let i = 0; i < pipeIds.length; i += 1) {
+        const pipe = this.pipes[pipeIds[i]];
         if (!pipe) continue;
         const start = this.nodes[pipe.from];
         const end = this.nodes[pipe.to];
@@ -899,6 +897,36 @@ const alembicMachine = {
         points.push(end);
       }
       return points;
+    },
+    isFeedFlowing() {
+      return Boolean(this.pipes.riser.active && this.pipes.condenserFeed.active);
+    },
+    isOutputFlowing(branchKey) {
+      if (branchKey === 'jade') {
+        return Boolean(this.pipes.condenserOut.active && this.pipes.jadeDrop.active);
+      }
+      if (branchKey === 'amber') {
+        return Boolean(
+          this.pipes.condenserOut.active &&
+          this.pipes.amberSpan.active &&
+          this.pipes.amberDrop.active
+        );
+      }
+      return false;
+    },
+    getOutputBranchPoints(branchKey) {
+      if (branchKey === 'jade') {
+        return this.getPipePoints(['condenserOut', 'jadeDrop']);
+      }
+      if (branchKey === 'amber') {
+        return this.getPipePoints(['condenserOut', 'amberSpan', 'amberDrop']);
+      }
+      return [];
+    },
+    getRoutePoints(routeKey) {
+      const route = this.routes[routeKey];
+      if (!route) return [];
+      return this.getPipePoints(route.pipeIds);
     },
     getValvePosition(pipe) {
       const start = this.nodes[pipe.from];
@@ -1016,18 +1044,39 @@ const alembicMachine = {
   },
 
   vaporParticles: {
-    routeKeys: ['jade', 'amber', 'blossom'],
-    items: Array.from({ length: 27 }, (_, i) => ({
-      routeKey: ['jade', 'amber', 'blossom'][i % 3],
-      progress: (i * 0.113) % 1,
-      speed: 0.18 + (i % 4) * 0.03,
-      radius: 2.3 + (i % 3) * 0.6,
-      phase: i * 0.9,
-    })),
+    items: [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        kind: 'condenser',
+        progress: (i / 12),
+        speed: 0.34 + (i % 3) * 0.04,
+        radius: 2.3 + (i % 3) * 0.55,
+        phase: i * 0.85,
+      })),
+      ...Array.from({ length: 8 }, (_, i) => ({
+        kind: 'blossom',
+        progress: (i / 8),
+        speed: 0.22 + (i % 3) * 0.03,
+        radius: 2.2 + (i % 3) * 0.55,
+        phase: i * 1.1,
+      })),
+    ],
     update(dt) {
+      const net = alembicMachine.pipeNetwork;
       for (const p of this.items) {
-        if (alembicMachine.pipeNetwork.isRouteFlowing(p.routeKey)) {
-          p.progress = (p.progress + p.speed * dt) % 1;
+        if (p.kind === 'condenser') {
+          if (net.isFeedFlowing()) {
+            p.progress += p.speed * dt;
+            if (p.progress >= 1) {
+              p.progress -= 1;
+              alembicMachine.condensationChamber.condenseVapor();
+            }
+          }
+        } else if (net.isRouteFlowing('blossom')) {
+          p.progress += p.speed * dt;
+          if (p.progress >= 1) {
+            p.progress -= 1;
+            alembicMachine.outputFlasks.collectDroplet('blossom');
+          }
         }
       }
     },
@@ -1037,27 +1086,92 @@ const alembicMachine = {
         context.globalCompositeOperation = 'lighter';
       }
 
-      for (const p of this.items) {
-        const net = alembicMachine.pipeNetwork;
-        if (net.selectedRoute !== 'all' && net.selectedRoute !== p.routeKey) continue;
+      const net = alembicMachine.pipeNetwork;
+      const feedPoints = net.getPipePoints(['riser', 'condenserFeed']);
+      const blossomPoints = net.getRoutePoints('blossom');
 
-        const route = net.routes[p.routeKey];
-        const points = net.getRoutePoints(p.routeKey);
+      for (const p of this.items) {
+        const isCondenser = p.kind === 'condenser';
+        const points = isCondenser ? feedPoints : blossomPoints;
+        const flowing = isCondenser ? net.isFeedFlowing() : net.isRouteFlowing('blossom');
         const pos = samplePolyline(points, p.progress);
-        const flowing = net.isRouteFlowing(p.routeKey);
         const shimmer = 0.78 + 0.22 * Math.sin(t * 4 + p.phase);
         const r = p.radius * shimmer;
 
+        const baseColor = isCondenser ? 'rgba(148, 242, 198, 0.92)' : 'rgba(242, 168, 198, 0.92)';
+        const glowColor = isCondenser ? 'rgba(116, 228, 166, 0.45)' : 'rgba(226, 134, 174, 0.45)';
+
         if (glowEnabled) {
-          context.fillStyle = flowing ? route.glowColor : 'rgba(224, 128, 108, 0.32)';
+          context.fillStyle = flowing ? glowColor : 'rgba(224, 128, 108, 0.3)';
           context.beginPath();
-          context.arc(pos.x, pos.y, r * 2.3, 0, Math.PI * 2);
+          context.arc(pos.x, pos.y, r * 2.2, 0, Math.PI * 2);
           context.fill();
         }
 
-        context.fillStyle = flowing ? route.particleColor : 'rgba(240, 162, 138, 0.85)';
+        context.fillStyle = flowing ? baseColor : 'rgba(240, 162, 138, 0.85)';
         context.beginPath();
         context.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.restore();
+    },
+  },
+
+  liquidDroplets: {
+    items: [],
+    spawn(branchKey) {
+      if (this.items.length > 24) return;
+      this.items.push({
+        branchKey,
+        progress: 0,
+        speed: 0.42,
+        radius: 3.1,
+      });
+    },
+    update(dt) {
+      const net = alembicMachine.pipeNetwork;
+      for (let i = this.items.length - 1; i >= 0; i -= 1) {
+        const d = this.items[i];
+        if (net.isOutputFlowing(d.branchKey)) {
+          d.progress += d.speed * dt;
+          if (d.progress >= 1) {
+            this.items.splice(i, 1);
+            alembicMachine.outputFlasks.collectDroplet(d.branchKey);
+          }
+        }
+      }
+    },
+    draw(context, glowEnabled) {
+      context.save();
+      const net = alembicMachine.pipeNetwork;
+
+      for (const d of this.items) {
+        const points = net.getOutputBranchPoints(d.branchKey);
+        const pos = samplePolyline(points, d.progress);
+        const flowing = net.isOutputFlowing(d.branchKey);
+        const isJade = d.branchKey === 'jade';
+
+        const fill = flowing
+          ? (isJade ? 'rgba(118, 238, 178, 0.96)' : 'rgba(246, 194, 108, 0.96)')
+          : 'rgba(204, 152, 138, 0.8)';
+        const glow = isJade ? 'rgba(118, 238, 178, 0.45)' : 'rgba(246, 194, 108, 0.45)';
+
+        if (glowEnabled && flowing) {
+          context.fillStyle = glow;
+          context.beginPath();
+          context.arc(pos.x, pos.y, d.radius * 2.1, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        // Liquid droplet shape
+        context.fillStyle = fill;
+        context.beginPath();
+        context.arc(pos.x, pos.y + 1, d.radius, 0, Math.PI * 2);
+        context.moveTo(pos.x - d.radius * 0.75, pos.y);
+        context.lineTo(pos.x, pos.y - d.radius * 1.45);
+        context.lineTo(pos.x + d.radius * 0.75, pos.y);
+        context.closePath();
         context.fill();
       }
 
@@ -1070,32 +1184,81 @@ const alembicMachine = {
     y: 374,
     width: 46,
     height: 62,
+    condenseFlash: 0,
+    nextBranchToggle: 0,
+    chamberDroplets: [],
+    condenseVapor() {
+      this.condenseFlash = 1;
+      if (this.chamberDroplets.length >= 8) return;
+
+      const net = alembicMachine.pipeNetwork;
+      const jadeOpen = net.isOutputFlowing('jade');
+      const amberOpen = net.isOutputFlowing('amber');
+      let targetBranch = 'jade';
+      if (jadeOpen && amberOpen) {
+        this.nextBranchToggle = (this.nextBranchToggle + 1) % 2;
+        targetBranch = this.nextBranchToggle === 0 ? 'jade' : 'amber';
+      } else if (amberOpen) {
+        targetBranch = 'amber';
+      }
+
+      this.chamberDroplets.push({
+        offsetX: (Math.random() - 0.5) * 14,
+        y: this.y + 12,
+        speed: 42,
+        targetBranch,
+      });
+    },
+    update(dt) {
+      if (this.condenseFlash > 0) {
+        this.condenseFlash = Math.max(0, this.condenseFlash - 2.2 * dt);
+      }
+      for (let i = this.chamberDroplets.length - 1; i >= 0; i -= 1) {
+        const drop = this.chamberDroplets[i];
+        drop.y += drop.speed * dt;
+        if (drop.y >= this.y + this.height - 10) {
+          this.chamberDroplets.splice(i, 1);
+          alembicMachine.liquidDroplets.spawn(drop.targetBranch);
+        }
+      }
+    },
     draw(context, t, glowEnabled) {
       const { x, y, width, height } = this;
       const centerX = x + width / 2;
 
       if (glowEnabled) {
+        const boost = 0.28 + this.condenseFlash * 0.28;
         const chamberGlow = context.createRadialGradient(
           centerX,
           y + height / 2,
           6,
           centerX,
           y + height / 2,
-          44
+          44 + this.condenseFlash * 10
         );
-        chamberGlow.addColorStop(0, 'rgba(128, 212, 224, 0.28)');
+        chamberGlow.addColorStop(0, `rgba(128, 224, 232, ${boost.toFixed(2)})`);
         chamberGlow.addColorStop(1, 'rgba(128, 212, 224, 0)');
         context.fillStyle = chamberGlow;
         context.beginPath();
-        context.arc(centerX, y + height / 2, 44, 0, Math.PI * 2);
+        context.arc(centerX, y + height / 2, 44 + this.condenseFlash * 10, 0, Math.PI * 2);
         context.fill();
       }
 
       // Cooling water jacket
-      context.fillStyle = 'rgba(72, 148, 164, 0.34)';
+      context.fillStyle = `rgba(72, 148, 164, ${(0.34 + this.condenseFlash * 0.16).toFixed(2)})`;
       context.beginPath();
       context.roundRect(x, y, width, height, 10);
       context.fill();
+
+      // Successful condensation shimmer ring inside chamber
+      if (this.condenseFlash > 0.05) {
+        const ringR = 6 + (1 - this.condenseFlash) * 16;
+        context.strokeStyle = `rgba(184, 250, 236, ${(this.condenseFlash * 0.75).toFixed(2)})`;
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.arc(centerX, y + 20, ringR, 0, Math.PI * 2);
+        context.stroke();
+      }
 
       // Internal copper cooling coil
       context.strokeStyle = '#c89656';
@@ -1110,16 +1273,13 @@ const alembicMachine = {
       }
       context.stroke();
 
-      // Falling condensation droplet inside chamber
-      const condenserActive =
-        alembicMachine.pipeNetwork.pipes.riser.active &&
-        alembicMachine.pipeNetwork.pipes.condenserFeed.active;
-      const dropProgress = condenserActive ? ((t * 28) % (height - 24)) : (height - 24) * 0.5;
-      const dropY = y + 14 + dropProgress;
-      context.fillStyle = condenserActive ? 'rgba(182, 244, 232, 0.85)' : 'rgba(182, 244, 232, 0.35)';
-      context.beginPath();
-      context.arc(centerX + 8, dropY, 2.2, 0, Math.PI * 2);
-      context.fill();
+      // Animated condensing droplets inside chamber
+      for (const drop of this.chamberDroplets) {
+        context.fillStyle = 'rgba(182, 248, 236, 0.92)';
+        context.beginPath();
+        context.arc(centerX + drop.offsetX, drop.y, 2.5, 0, Math.PI * 2);
+        context.fill();
+      }
 
       // Glass cylinder outline & brass caps
       context.strokeStyle = 'rgba(218, 238, 234, 0.78)';
@@ -1140,10 +1300,22 @@ const alembicMachine = {
 
   outputFlasks: {
     flasks: [
-      { x: 786, y: 484, radius: 14, liquidColor: 'rgba(116, 224, 158, 0.75)', glowColor: 'rgba(116, 224, 158, 0.4)' },
-      { x: 820, y: 485, radius: 14, liquidColor: 'rgba(232, 174, 92, 0.75)', glowColor: 'rgba(232, 174, 92, 0.38)' },
-      { x: 852, y: 485, radius: 13, liquidColor: 'rgba(232, 144, 182, 0.75)', glowColor: 'rgba(232, 144, 182, 0.38)' },
+      { key: 'jade', x: 786, y: 484, radius: 14, liquidColor: 'rgba(116, 224, 158, 0.75)', glowColor: 'rgba(116, 224, 158, 0.4)', ripple: 0, flash: 0 },
+      { key: 'amber', x: 820, y: 485, radius: 14, liquidColor: 'rgba(232, 174, 92, 0.75)', glowColor: 'rgba(232, 174, 92, 0.38)', ripple: 0, flash: 0 },
+      { key: 'blossom', x: 852, y: 485, radius: 13, liquidColor: 'rgba(232, 144, 182, 0.75)', glowColor: 'rgba(232, 144, 182, 0.38)', ripple: 0, flash: 0 },
     ],
+    collectDroplet(key) {
+      const flask = this.flasks.find((f) => f.key === key);
+      if (!flask) return;
+      flask.ripple = 1;
+      flask.flash = 1;
+    },
+    update(dt) {
+      for (const flask of this.flasks) {
+        if (flask.ripple > 0) flask.ripple = Math.max(0, flask.ripple - 1.8 * dt);
+        if (flask.flash > 0) flask.flash = Math.max(0, flask.flash - 2.4 * dt);
+      }
+    },
     draw(context, t, glowEnabled) {
       // Wooden collection tray on the deck
       context.fillStyle = '#2d2018';
@@ -1151,7 +1323,7 @@ const alembicMachine = {
 
       for (let i = 0; i < this.flasks.length; i += 1) {
         const flask = this.flasks[i];
-        const pulse = 0.9 + Math.sin(t * 2 + i * 1.4) * 0.1;
+        const pulse = 0.9 + Math.sin(t * 2 + i * 1.4) * 0.1 + flask.flash * 0.25;
 
         if (glowEnabled) {
           const glow = context.createRadialGradient(
@@ -1175,6 +1347,16 @@ const alembicMachine = {
         context.beginPath();
         context.arc(flask.x, flask.y + 1, flask.radius - 2, 0.15, Math.PI - 0.15);
         context.fill();
+
+        // Condensation collection ripple feedback
+        if (flask.ripple > 0.05) {
+          const rx = (1 - flask.ripple) * (flask.radius - 3);
+          context.strokeStyle = `rgba(236, 250, 240, ${(flask.ripple * 0.8).toFixed(2)})`;
+          context.lineWidth = 1.4;
+          context.beginPath();
+          context.ellipse(flask.x, flask.y + 1, Math.max(2, rx), 2.2, 0, 0, Math.PI * 2);
+          context.stroke();
+        }
 
         // Glass flask body & neck
         context.strokeStyle = 'rgba(224, 240, 232, 0.78)';
@@ -1367,9 +1549,14 @@ const bonsaiCanopy = {
 const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
   alembicMachine.vaporParticles.update(dt);
+  alembicMachine.condensationChamber.update(dt);
+  alembicMachine.liquidDroplets.update(dt);
+  alembicMachine.outputFlasks.update(dt);
   bonsaiCanopy.update(dt);
+
   alembicMachine.pipeNetwork.draw(context, t, glowEnabled);
   alembicMachine.vaporParticles.draw(context, t, glowEnabled);
+  alembicMachine.liquidDroplets.draw(context, glowEnabled);
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
