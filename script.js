@@ -1233,6 +1233,9 @@ const alembicMachine = {
 
       for (const p of this.items) {
         const isCondenser = p.kind === 'condenser';
+        if (!isCondenser && !net.pipes.bypassSpan.active && !(getSelectedLevel().activeSwitches || []).includes('blossom')) {
+          continue;
+        }
         const points = isCondenser ? feedPoints : blossomPoints;
         const flowing = isCondenser ? net.isFeedFlowing() : net.isRouteFlowing('blossom');
         const pos = samplePolyline(points, p.progress);
@@ -2235,8 +2238,13 @@ btnRegrow?.addEventListener('click', () => {
 });
 
 const syncSwitchButtonsUI = () => {
+  const activeSwitches = getSelectedLevel().activeSwitches || ['main', 'jade', 'amber', 'blossom'];
   for (const btn of switchButtons) {
     const id = btn.getAttribute('data-switch');
+    const isEnabled = activeSwitches.includes(id);
+    btn.hidden = !isEnabled;
+    if (!isEnabled) continue;
+
     const sw = alembicMachine.switches.items.find((item) => item.id === id);
     if (!sw) continue;
     const isLocked = alembicMachine.empSystem.isSwitchLocked(id);
@@ -2529,11 +2537,16 @@ document.getElementById('btn-gameover-menu')?.addEventListener('click', () => {
 });
 
 const syncCollectionUI = () => {
+  const activeFlasks = getSelectedLevel().activeFlasks || ['jade', 'amber', 'blossom'];
   let allComplete = true;
   let anyOverheating = false;
 
   for (const stat of flaskStatNodes) {
     const key = stat.getAttribute('data-flask');
+    const isEnabled = activeFlasks.includes(key);
+    stat.hidden = !isEnabled;
+    if (!isEnabled) continue;
+
     const flask = alembicMachine.outputFlasks.flasks.find((f) => f.key === key);
     if (!flask) continue;
 
