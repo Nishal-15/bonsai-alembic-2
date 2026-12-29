@@ -869,14 +869,16 @@ const alembicMachine = {
       const amberOn = sw.find((s) => s.id === 'amber')?.active ?? true;
       const blossomOn = sw.find((s) => s.id === 'blossom')?.active ?? true;
 
-      this.pipes.riser.active = mainOn;
-      this.pipes.condenserFeed.active = jadeOn || amberOn;
+      const blocked = (pipeId) => bonsaiCanopy.isPipeBlocked(pipeId);
+
+      this.pipes.riser.active = mainOn && !blocked('riser');
+      this.pipes.condenserFeed.active = (jadeOn || amberOn) && !blocked('condenserFeed');
       this.pipes.condenserOut.active = jadeOn || amberOn;
       this.pipes.jadeDrop.active = jadeOn;
       this.pipes.amberSpan.active = amberOn;
       this.pipes.amberDrop.active = amberOn;
       this.pipes.bypassRiser.active = blossomOn;
-      this.pipes.bypassSpan.active = blossomOn;
+      this.pipes.bypassSpan.active = blossomOn && !blocked('bypassSpan');
       this.pipes.bypassDrop.active = blossomOn;
     },
     isRouteFlowing(routeKey) {
@@ -1192,19 +1194,219 @@ const alembicMachine = {
   },
 };
 
+const bonsaiCanopy = {
+  selectedBranchId: null,
+  hoveredBranchId: null,
+  snipParticles: [],
+  overgrownBranches: [
+    {
+      id: 'bough-bypass',
+      name: 'Upper Canopy Runner',
+      start: { x: 565, y: 318 },
+      ctrl: { x: 635, y: 324 },
+      end: { x: 702, y: 356 },
+      cutPoint: { x: 620, y: 330 },
+      blocksPipeIds: ['bypassSpan'],
+      pruned: false,
+    },
+    {
+      id: 'bough-condenser',
+      name: 'Tangling Pine Bough',
+      start: { x: 582, y: 368 },
+      ctrl: { x: 636, y: 378 },
+      end: { x: 682, y: 394 },
+      cutPoint: { x: 626, y: 380 },
+      blocksPipeIds: ['condenserFeed'],
+      pruned: false,
+    },
+    {
+      id: 'bough-riser',
+      name: 'Lower Root Vine',
+      start: { x: 572, y: 408 },
+      ctrl: { x: 618, y: 416 },
+      end: { x: 652, y: 424 },
+      cutPoint: { x: 610, y: 416 },
+      blocksPipeIds: ['riser'],
+      pruned: false,
+    },
+  ],
+  isPipeBlocked(pipeId) {
+    return this.overgrownBranches.some(
+      (branch) => !branch.pruned && branch.blocksPipeIds.includes(pipeId)
+    );
+  },
+  findBranchAt(x, y) {
+    for (const branch of this.overgrownBranches) {
+      if (branch.pruned) continue;
+      const hitCut = Math.hypot(x - branch.cutPoint.x, y - branch.cutPoint.y) <= 22;
+      const hitEnd = Math.hypot(x - branch.end.x, y - branch.end.y) <= 20;
+      const hitMid = Math.hypot(x - branch.ctrl.x, y - branch.ctrl.y) <= 20;
+      if (hitCut || hitEnd || hitMid) {
+        return branch;
+      }
+    }
+    return null;
+  },
+  selectBranch(id) {
+    this.selectedBranchId = id;
+    syncPruneUI();
+  },
+  pruneBranch(id) {
+    const branch = this.overgrownBranches.find((b) => b.id === id && !b.pruned);
+    if (!branch) return false;
+
+    branch.pruned = true;
+    if (this.selectedBranchId === id) {
+      this.selectedBranchId = null;
+    }
+
+    // Spawn falling leaf/twig snip particles
+    for (let i = 0; i < 12; i += 1) {
+      const origin = i < 6 ? branch.cutPoint : branch.end;
+      this.snipParticles.push({
+        x: origin.x + (Math.random() - 0.5) * 14,
+        y: origin.y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.3) * 42,
+        vy: -20 + Math.random() * 25,
+        life: 1.0,
+        size: 3 + Math.random() * 2.5,
+      });
+    }
+
+    alembicMachine.pipeNetwork.updateVaporRoutes();
+    syncPruneUI();
+    playChime(740, 0.14);
+    return true;
+  },
+  regrowAll() {
+    for (const branch of this.overgrownBranches) {
+      branch.pruned = false;
+    }
+    this.selectedBranchId = null;
+    alembicMachine.pipeNetwork.updateVaporRoutes();
+    syncPruneUI();
+    playChime(440, 0.14);
+  },
+  update(dt) {
+    for (let i = this.snipParticles.length - 1; i >= 0; i -= 1) {
+      const p = this.snipParticles[i];
+      p.vy += 110 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= 0.85 * dt;
+      if (p.life <= 0) {
+        this.snipParticles.splice(i, 1);
+      }
+    }
+  },
+  draw(context, t, glowEnabled) {
+    context.save();
+
+    for (const branch of this.overgrownBranches) {
+      if (branch.pruned) continue;
+
+      const isSelected = this.selectedBranchId === branch.id;
+      const isHovered = this.hoveredBranchId === branch.id;
+
+      // Overgrown woody bough
+      context.strokeStyle = isSelected ? '#7c5d3f' : '#4f3a29';
+      context.lineWidth = isSelected || isHovered ? 7 : 5.5;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(branch.start.x, branch.start.y);
+      context.quadraticCurveTo(branch.ctrl.x, branch.ctrl.y, branch.end.x, branch.end.y);
+      context.stroke();
+
+      // Wild foliage tufts along the overgrown branch
+      const tufts = [
+        { x: branch.ctrl.x - 10, y: branch.ctrl.y - 3, rx: 14, ry: 8 },
+        { x: (branch.ctrl.x + branch.end.x) / 2, y: (branch.ctrl.y + branch.end.y) / 2, rx: 13, ry: 7 },
+        { x: branch.end.x - 4, y: branch.end.y - 2, rx: 12, ry: 8 },
+      ];
+      for (const tuft of tufts) {
+        context.fillStyle = isSelected ? '#3c6e49' : '#2a4d34';
+        context.beginPath();
+        context.ellipse(tuft.x, tuft.y, tuft.rx, tuft.ry, 0.2, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      // Blockage pulse where branch tangles the pipe
+      if (glowEnabled) {
+        const pulse = 0.8 + Math.sin(t * 4) * 0.2;
+        context.strokeStyle = `rgba(232, 118, 96, ${(0.55 * pulse).toFixed(2)})`;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(branch.end.x, branch.end.y, 10, 0, Math.PI * 2);
+        context.stroke();
+      }
+
+      // Interactive cut-point ring when hovered or selected
+      if (state.activeScreen === 'play-screen' && (isHovered || isSelected)) {
+        context.strokeStyle = isSelected ? '#f2dc96' : 'rgba(242, 220, 150, 0.7)';
+        context.lineWidth = 2;
+        context.setLineDash([4, 3]);
+        context.beginPath();
+        context.arc(branch.cutPoint.x, branch.cutPoint.y, 13, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+      }
+    }
+
+    // Falling snip particles
+    for (const p of this.snipParticles) {
+      context.fillStyle = `rgba(92, 168, 108, ${Math.max(0, p.life).toFixed(2)})`;
+      context.beginPath();
+      context.ellipse(p.x, p.y, p.size, p.size * 0.55, p.life * 4, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    context.restore();
+  },
+};
+
 const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
   alembicMachine.vaporParticles.update(dt);
+  bonsaiCanopy.update(dt);
   alembicMachine.pipeNetwork.draw(context, t, glowEnabled);
   alembicMachine.vaporParticles.draw(context, t, glowEnabled);
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
+  bonsaiCanopy.draw(context, t, glowEnabled);
   alembicMachine.switches.draw(context, t, glowEnabled);
 };
 
-// Interactive mouse & keyboard switch controls
+// Interactive mouse & keyboard switch + pruning controls
 const switchButtons = document.querySelectorAll('.switch-btn');
+const pruneStatusBadge = document.getElementById('prune-status-badge');
+const btnPruneSelected = document.getElementById('btn-prune-selected');
+const btnRegrow = document.getElementById('btn-regrow');
+
+const syncPruneUI = () => {
+  const remaining = bonsaiCanopy.overgrownBranches.filter((b) => !b.pruned).length;
+  if (pruneStatusBadge) {
+    pruneStatusBadge.textContent =
+      remaining > 0 ? `Overgrowth: ${remaining} left` : 'All Routes Clear';
+    pruneStatusBadge.classList.toggle('clear', remaining === 0);
+  }
+  if (btnPruneSelected) {
+    btnPruneSelected.disabled = !bonsaiCanopy.selectedBranchId;
+  }
+  if (btnRegrow) {
+    btnRegrow.hidden = remaining > 0;
+  }
+};
+
+btnPruneSelected?.addEventListener('click', () => {
+  if (bonsaiCanopy.selectedBranchId) {
+    bonsaiCanopy.pruneBranch(bonsaiCanopy.selectedBranchId);
+  }
+});
+
+btnRegrow?.addEventListener('click', () => {
+  bonsaiCanopy.regrowAll();
+});
 
 const syncSwitchButtonsUI = () => {
   for (const btn of switchButtons) {
@@ -1252,13 +1454,16 @@ const findSwitchAt = (x, y) => {
 canvas.addEventListener('mousemove', (e) => {
   if (state.activeScreen !== 'play-screen') {
     alembicMachine.switches.hoveredId = null;
+    bonsaiCanopy.hoveredBranchId = null;
     canvas.style.cursor = 'default';
     return;
   }
   const { x, y } = getCanvasCoords(e);
   const sw = findSwitchAt(x, y);
+  const branch = sw ? null : bonsaiCanopy.findBranchAt(x, y);
   alembicMachine.switches.hoveredId = sw ? sw.id : null;
-  canvas.style.cursor = sw ? 'pointer' : 'default';
+  bonsaiCanopy.hoveredBranchId = branch ? branch.id : null;
+  canvas.style.cursor = sw || branch ? 'pointer' : 'default';
 });
 
 canvas.addEventListener('click', (e) => {
@@ -1270,11 +1475,37 @@ canvas.addEventListener('click', (e) => {
     const idx = alembicMachine.switches.items.indexOf(sw);
     if (idx >= 0) alembicMachine.switches.focusedIndex = idx;
     if (toggled) playChime(toggled.active ? 640 : 340, 0.12);
+    return;
+  }
+
+  const branch = bonsaiCanopy.findBranchAt(x, y);
+  if (branch) {
+    if (bonsaiCanopy.selectedBranchId === branch.id) {
+      bonsaiCanopy.pruneBranch(branch.id);
+    } else {
+      bonsaiCanopy.selectBranch(branch.id);
+      playChime(540, 0.08);
+    }
+  } else if (bonsaiCanopy.selectedBranchId) {
+    bonsaiCanopy.selectBranch(null);
   }
 });
 
 window.addEventListener('keydown', (e) => {
   if (state.activeScreen !== 'play-screen') return;
+
+  if (e.key === 'p' || e.key === 'P') {
+    if (bonsaiCanopy.selectedBranchId) {
+      bonsaiCanopy.pruneBranch(bonsaiCanopy.selectedBranchId);
+    } else {
+      const next = bonsaiCanopy.overgrownBranches.find((b) => !b.pruned);
+      if (next) {
+        bonsaiCanopy.selectBranch(next.id);
+        playChime(540, 0.08);
+      }
+    }
+    return;
+  }
 
   const byKey = alembicMachine.switches.items.find((item) => item.key === e.key);
   if (byKey) {
@@ -1307,6 +1538,7 @@ window.addEventListener('keydown', (e) => {
 
 alembicMachine.pipeNetwork.updateVaporRoutes();
 syncSwitchButtonsUI();
+syncPruneUI();
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;
