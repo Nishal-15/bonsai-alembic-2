@@ -453,12 +453,43 @@ body {
 .stage-banner {
   align-self: center;
   padding: 8px 16px;
-  border-radius: 999px;
-  background: rgba(10, 19, 15, 0.72);
-  border: 1px solid rgba(154, 198, 158, 0.22);
+  border-radius: 16px;
+  background: rgba(10, 19, 15, 0.78);
+  border: 1px solid rgba(154, 198, 158, 0.24);
   backdrop-filter: blur(8px);
   text-align: center;
   pointer-events: auto;
+}
+
+.route-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.route-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(154, 198, 158, 0.28);
+  background: rgba(24, 42, 34, 0.85);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.route-btn:hover {
+  border-color: var(--accent-jade-bright);
+  color: var(--text-main);
+}
+
+.route-btn.active {
+  border-color: var(--accent-gold);
+  background: linear-gradient(180deg, #3c7552, #285239);
+  color: #f6fbf3;
 }
 
 .stage-banner p {

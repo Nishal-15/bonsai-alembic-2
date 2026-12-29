@@ -160,8 +160,13 @@
         </header>
 
         <div class="stage-banner">
-          <p id="active-level-desc">A quiet stone courtyard carpeted with velvet moss and morning dew.</p>
-          <span class="stage-tag">Click Alembic Pipe Valves to Block or Open Vapor Routes</span>
+          <div class="route-controls" role="group" aria-label="Vapor pipe routes">
+            <button class="route-btn active" data-route="all" type="button">All Routes</button>
+            <button class="route-btn" data-route="jade" type="button">Jade Route</button>
+            <button class="route-btn" data-route="amber" type="button">Amber Route</button>
+            <button class="route-btn" data-route="blossom" type="button">Blossom Bypass</button>
+          </div>
+          <span class="stage-tag">Select a vapor route or click pipe valves to toggle active / inactive</span>
         </div>
       </section>
     </div>
