@@ -1300,18 +1300,79 @@ const alembicMachine = {
 
   outputFlasks: {
     flasks: [
-      { key: 'jade', x: 786, y: 484, radius: 14, liquidColor: 'rgba(116, 224, 158, 0.75)', glowColor: 'rgba(116, 224, 158, 0.4)', ripple: 0, flash: 0 },
-      { key: 'amber', x: 820, y: 485, radius: 14, liquidColor: 'rgba(232, 174, 92, 0.75)', glowColor: 'rgba(232, 174, 92, 0.38)', ripple: 0, flash: 0 },
-      { key: 'blossom', x: 852, y: 485, radius: 13, liquidColor: 'rgba(232, 144, 182, 0.75)', glowColor: 'rgba(232, 144, 182, 0.38)', ripple: 0, flash: 0 },
+      {
+        key: 'jade',
+        x: 786,
+        y: 484,
+        radius: 14,
+        currentAmount: 0,
+        requiredAmount: 10,
+        visualFill: 0,
+        liquidColor: 'rgba(116, 224, 158, 0.78)',
+        surfaceColor: 'rgba(176, 248, 206, 0.9)',
+        glowColor: 'rgba(116, 224, 158, 0.42)',
+        labelColor: '#98ebba',
+        ripple: 0,
+        flash: 0,
+      },
+      {
+        key: 'amber',
+        x: 820,
+        y: 485,
+        radius: 14,
+        currentAmount: 0,
+        requiredAmount: 10,
+        visualFill: 0,
+        liquidColor: 'rgba(232, 174, 92, 0.78)',
+        surfaceColor: 'rgba(248, 214, 146, 0.9)',
+        glowColor: 'rgba(232, 174, 92, 0.4)',
+        labelColor: '#f0ca86',
+        ripple: 0,
+        flash: 0,
+      },
+      {
+        key: 'blossom',
+        x: 852,
+        y: 485,
+        radius: 13,
+        currentAmount: 0,
+        requiredAmount: 8,
+        visualFill: 0,
+        liquidColor: 'rgba(232, 144, 182, 0.78)',
+        surfaceColor: 'rgba(250, 198, 222, 0.9)',
+        glowColor: 'rgba(232, 144, 182, 0.4)',
+        labelColor: '#f2b2ce',
+        ripple: 0,
+        flash: 0,
+      },
     ],
     collectDroplet(key) {
       const flask = this.flasks.find((f) => f.key === key);
       if (!flask) return;
       flask.ripple = 1;
       flask.flash = 1;
+      if (flask.currentAmount < flask.requiredAmount) {
+        flask.currentAmount += 1;
+        if (flask.currentAmount === flask.requiredAmount) {
+          playChime(880, 0.2);
+        }
+        syncCollectionUI();
+      }
+    },
+    resetAll() {
+      for (const flask of this.flasks) {
+        flask.currentAmount = 0;
+        flask.visualFill = 0;
+        flask.ripple = 0;
+        flask.flash = 0;
+      }
+      syncCollectionUI();
+      playChime(440, 0.12);
     },
     update(dt) {
       for (const flask of this.flasks) {
+        const targetFill = Math.min(1, flask.currentAmount / flask.requiredAmount);
+        flask.visualFill += (targetFill - flask.visualFill) * Math.min(1, 5 * dt);
         if (flask.ripple > 0) flask.ripple = Math.max(0, flask.ripple - 1.8 * dt);
         if (flask.flash > 0) flask.flash = Math.max(0, flask.flash - 2.4 * dt);
       }
@@ -1323,9 +1384,10 @@ const alembicMachine = {
 
       for (let i = 0; i < this.flasks.length; i += 1) {
         const flask = this.flasks[i];
-        const pulse = 0.9 + Math.sin(t * 2 + i * 1.4) * 0.1 + flask.flash * 0.25;
+        const isFull = flask.currentAmount >= flask.requiredAmount;
+        const pulse = 0.85 + Math.sin(t * 2 + i * 1.4) * 0.1 + flask.flash * 0.25 + (isFull ? 0.15 : 0);
 
-        if (glowEnabled) {
+        if (glowEnabled && (flask.visualFill > 0.02 || flask.flash > 0)) {
           const glow = context.createRadialGradient(
             flask.x,
             flask.y,
@@ -1342,35 +1404,81 @@ const alembicMachine = {
           context.fill();
         }
 
-        // Distilled essence liquid
-        context.fillStyle = flask.liquidColor;
-        context.beginPath();
-        context.arc(flask.x, flask.y + 1, flask.radius - 2, 0.15, Math.PI - 0.15);
-        context.fill();
+        const innerR = flask.radius - 2;
+        const bottomY = flask.y + innerR;
+        const fillHeight = flask.visualFill * (innerR * 2);
+        const surfaceY = bottomY - fillHeight;
 
-        // Condensation collection ripple feedback
+        // Animated liquid filling clipped inside glass flask
+        if (flask.visualFill > 0.005) {
+          context.save();
+          context.beginPath();
+          context.arc(flask.x, flask.y, innerR, 0, Math.PI * 2);
+          context.clip();
+
+          context.fillStyle = flask.liquidColor;
+          context.beginPath();
+          context.moveTo(flask.x - innerR - 2, bottomY + 2);
+          for (let dx = -innerR - 2; dx <= innerR + 2; dx += 3) {
+            const wave = Math.sin(t * 4 + dx * 0.35 + i) * 1.1;
+            context.lineTo(flask.x + dx, surfaceY + wave);
+          }
+          context.lineTo(flask.x + innerR + 2, bottomY + 2);
+          context.closePath();
+          context.fill();
+
+          // Bright liquid meniscus line
+          context.strokeStyle = flask.surfaceColor;
+          context.lineWidth = 1.2;
+          context.beginPath();
+          context.moveTo(flask.x - innerR, surfaceY);
+          context.lineTo(flask.x + innerR, surfaceY);
+          context.stroke();
+
+          context.restore();
+        }
+
+        // Condensation collection ripple feedback at current liquid surface
         if (flask.ripple > 0.05) {
-          const rx = (1 - flask.ripple) * (flask.radius - 3);
-          context.strokeStyle = `rgba(236, 250, 240, ${(flask.ripple * 0.8).toFixed(2)})`;
+          const rx = (1 - flask.ripple) * (innerR - 1);
+          context.strokeStyle = `rgba(236, 250, 240, ${(flask.ripple * 0.85).toFixed(2)})`;
           context.lineWidth = 1.4;
           context.beginPath();
-          context.ellipse(flask.x, flask.y + 1, Math.max(2, rx), 2.2, 0, 0, Math.PI * 2);
+          context.ellipse(flask.x, Math.min(bottomY - 2, surfaceY), Math.max(2, rx), 2, 0, 0, Math.PI * 2);
           context.stroke();
         }
 
-        // Glass flask body & neck
-        context.strokeStyle = 'rgba(224, 240, 232, 0.78)';
-        context.lineWidth = 1.8;
+        // Glass flask body, neck, and specular highlight
+        context.strokeStyle = isFull ? '#f2dc96' : 'rgba(224, 240, 232, 0.8)';
+        context.lineWidth = isFull ? 2 : 1.8;
         context.beginPath();
         context.arc(flask.x, flask.y, flask.radius, 0, Math.PI * 2);
         context.stroke();
 
+        context.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        context.lineWidth = 1.2;
+        context.beginPath();
+        context.arc(flask.x, flask.y, flask.radius - 3, Math.PI * 1.1, Math.PI * 1.45);
+        context.stroke();
+
+        context.strokeStyle = 'rgba(224, 240, 232, 0.8)';
+        context.lineWidth = 1.8;
         context.beginPath();
         context.moveTo(flask.x - 4, flask.y - flask.radius);
         context.lineTo(flask.x - 4, flask.y - flask.radius - 7);
         context.moveTo(flask.x + 4, flask.y - flask.radius);
         context.lineTo(flask.x + 4, flask.y - flask.radius - 7);
         context.stroke();
+
+        // Current / required collection readout below flask
+        context.fillStyle = isFull ? '#f2dc96' : flask.labelColor;
+        context.font = '700 9px system-ui, sans-serif';
+        context.textAlign = 'center';
+        context.fillText(
+          isFull ? `${flask.currentAmount}/${flask.requiredAmount}` : `${flask.currentAmount}/${flask.requiredAmount}`,
+          flask.x,
+          flask.y + flask.radius + 14
+        );
       }
     },
   },
@@ -1723,9 +1831,44 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+const flaskStatNodes = document.querySelectorAll('.flask-stat');
+const harvestCompleteBadge = document.getElementById('harvest-complete-badge');
+const btnResetFlasks = document.getElementById('btn-reset-flasks');
+
+const syncCollectionUI = () => {
+  let allComplete = true;
+  for (const stat of flaskStatNodes) {
+    const key = stat.getAttribute('data-flask');
+    const flask = alembicMachine.outputFlasks.flasks.find((f) => f.key === key);
+    if (!flask) continue;
+
+    const isDone = flask.currentAmount >= flask.requiredAmount;
+    if (!isDone) allComplete = false;
+
+    stat.classList.toggle('complete', isDone);
+    const countEl = stat.querySelector('.flask-count');
+    if (countEl) {
+      countEl.textContent = `${flask.currentAmount}/${flask.requiredAmount}`;
+    }
+    const fillEl = stat.querySelector('.flask-fill');
+    if (fillEl) {
+      const pct = Math.min(100, (flask.currentAmount / flask.requiredAmount) * 100);
+      fillEl.style.width = `${pct.toFixed(0)}%`;
+    }
+  }
+  if (harvestCompleteBadge) {
+    harvestCompleteBadge.hidden = !allComplete;
+  }
+};
+
+btnResetFlasks?.addEventListener('click', () => {
+  alembicMachine.outputFlasks.resetAll();
+});
+
 alembicMachine.pipeNetwork.updateVaporRoutes();
 syncSwitchButtonsUI();
 syncPruneUI();
+syncCollectionUI();
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;
