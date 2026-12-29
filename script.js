@@ -1075,7 +1075,8 @@ const alembicMachine = {
           p.progress += p.speed * dt;
           if (p.progress >= 1) {
             p.progress -= 1;
-            alembicMachine.outputFlasks.collectDroplet('blossom');
+            const isPure = alembicMachine.elixirPurity.evaluatePurity('blossom');
+            alembicMachine.outputFlasks.collectDroplet('blossom', isPure);
           }
         }
       }
@@ -1118,12 +1119,77 @@ const alembicMachine = {
     },
   },
 
+  elixirPurity: {
+    pureCount: 0,
+    impureCount: 0,
+    dropCounter: 0,
+    floatingTags: [],
+    evaluatePurity(branchKey) {
+      this.dropCounter += 1;
+      const hasOvergrowth = bonsaiCanopy.overgrownBranches.some((b) => !b.pruned);
+      if (hasOvergrowth && this.dropCounter % 2 === 0) {
+        return false;
+      }
+      if (branchKey === 'blossom' && !alembicMachine.pipeNetwork.isFeedFlowing()) {
+        return false;
+      }
+      return true;
+    },
+    getPurityPercent() {
+      const total = this.pureCount + this.impureCount;
+      if (total === 0) return null;
+      return Math.round((this.pureCount / total) * 100);
+    },
+    recordDrop(x, y, isPure) {
+      if (isPure) {
+        this.pureCount += 1;
+      } else {
+        this.impureCount += 1;
+      }
+      this.floatingTags.push({
+        x,
+        y: y - 16,
+        text: isPure ? '+1' : 'IMPURE',
+        color: isPure ? '#9ef0be' : '#f08a84',
+        life: 1.0,
+      });
+    },
+    reset() {
+      this.pureCount = 0;
+      this.impureCount = 0;
+      this.dropCounter = 0;
+      this.floatingTags = [];
+    },
+    update(dt) {
+      for (let i = this.floatingTags.length - 1; i >= 0; i -= 1) {
+        const tag = this.floatingTags[i];
+        tag.y -= 18 * dt;
+        tag.life -= 1.15 * dt;
+        if (tag.life <= 0) {
+          this.floatingTags.splice(i, 1);
+        }
+      }
+    },
+    draw(context) {
+      context.save();
+      context.font = '700 9px system-ui, sans-serif';
+      context.textAlign = 'center';
+      for (const tag of this.floatingTags) {
+        context.globalAlpha = Math.max(0, tag.life);
+        context.fillStyle = tag.color;
+        context.fillText(tag.text, tag.x, tag.y);
+      }
+      context.restore();
+    },
+  },
+
   liquidDroplets: {
     items: [],
-    spawn(branchKey) {
+    spawn(branchKey, isPure = true) {
       if (this.items.length > 24) return;
       this.items.push({
         branchKey,
+        isPure,
         progress: 0,
         speed: 0.42,
         radius: 3.1,
@@ -1137,7 +1203,7 @@ const alembicMachine = {
           d.progress += d.speed * dt;
           if (d.progress >= 1) {
             this.items.splice(i, 1);
-            alembicMachine.outputFlasks.collectDroplet(d.branchKey);
+            alembicMachine.outputFlasks.collectDroplet(d.branchKey, d.isPure);
           }
         }
       }
@@ -1152,10 +1218,18 @@ const alembicMachine = {
         const flowing = net.isOutputFlowing(d.branchKey);
         const isJade = d.branchKey === 'jade';
 
-        const fill = flowing
-          ? (isJade ? 'rgba(118, 238, 178, 0.96)' : 'rgba(246, 194, 108, 0.96)')
-          : 'rgba(204, 152, 138, 0.8)';
-        const glow = isJade ? 'rgba(118, 238, 178, 0.45)' : 'rgba(246, 194, 108, 0.45)';
+        let fill;
+        let glow;
+        if (!flowing) {
+          fill = 'rgba(204, 152, 138, 0.8)';
+          glow = 'rgba(204, 152, 138, 0.3)';
+        } else if (!d.isPure) {
+          fill = 'rgba(206, 94, 126, 0.94)';
+          glow = 'rgba(206, 94, 126, 0.45)';
+        } else {
+          fill = isJade ? 'rgba(118, 238, 178, 0.96)' : 'rgba(246, 194, 108, 0.96)';
+          glow = isJade ? 'rgba(118, 238, 178, 0.45)' : 'rgba(246, 194, 108, 0.45)';
+        }
 
         if (glowEnabled && flowing) {
           context.fillStyle = glow;
@@ -1207,6 +1281,7 @@ const alembicMachine = {
         y: this.y + 12,
         speed: 42,
         targetBranch,
+        isPure: alembicMachine.elixirPurity.evaluatePurity(targetBranch),
       });
     },
     update(dt) {
@@ -1218,7 +1293,7 @@ const alembicMachine = {
         drop.y += drop.speed * dt;
         if (drop.y >= this.y + this.height - 10) {
           this.chamberDroplets.splice(i, 1);
-          alembicMachine.liquidDroplets.spawn(drop.targetBranch);
+          alembicMachine.liquidDroplets.spawn(drop.targetBranch, drop.isPure);
         }
       }
     },
@@ -1346,18 +1421,21 @@ const alembicMachine = {
         flash: 0,
       },
     ],
-    collectDroplet(key) {
+    collectDroplet(key, isPure = true) {
       const flask = this.flasks.find((f) => f.key === key);
       if (!flask) return;
       flask.ripple = 1;
       flask.flash = 1;
-      if (flask.currentAmount < flask.requiredAmount) {
+      alembicMachine.elixirPurity.recordDrop(flask.x, flask.y, isPure);
+
+      // Only pure elixir counts toward the level objective
+      if (isPure && flask.currentAmount < flask.requiredAmount) {
         flask.currentAmount += 1;
         if (flask.currentAmount === flask.requiredAmount) {
           playChime(880, 0.2);
         }
-        syncCollectionUI();
       }
+      syncCollectionUI();
     },
     resetAll() {
       for (const flask of this.flasks) {
@@ -1366,6 +1444,7 @@ const alembicMachine = {
         flask.ripple = 0;
         flask.flash = 0;
       }
+      alembicMachine.elixirPurity.reset();
       syncCollectionUI();
       playChime(440, 0.12);
     },
@@ -1660,6 +1739,7 @@ const drawAlembicMachine = (context, t, dt) => {
   alembicMachine.condensationChamber.update(dt);
   alembicMachine.liquidDroplets.update(dt);
   alembicMachine.outputFlasks.update(dt);
+  alembicMachine.elixirPurity.update(dt);
   bonsaiCanopy.update(dt);
 
   alembicMachine.pipeNetwork.draw(context, t, glowEnabled);
@@ -1668,6 +1748,7 @@ const drawAlembicMachine = (context, t, dt) => {
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
+  alembicMachine.elixirPurity.draw(context);
   bonsaiCanopy.draw(context, t, glowEnabled);
   alembicMachine.switches.draw(context, t, glowEnabled);
 };
@@ -1833,6 +1914,8 @@ window.addEventListener('keydown', (e) => {
 
 const flaskStatNodes = document.querySelectorAll('.flask-stat');
 const harvestCompleteBadge = document.getElementById('harvest-complete-badge');
+const purityPercentEl = document.getElementById('purity-percent');
+const purityCountsEl = document.getElementById('purity-counts');
 const btnResetFlasks = document.getElementById('btn-reset-flasks');
 
 const syncCollectionUI = () => {
@@ -1856,6 +1939,18 @@ const syncCollectionUI = () => {
       fillEl.style.width = `${pct.toFixed(0)}%`;
     }
   }
+
+  const purity = alembicMachine.elixirPurity.getPurityPercent();
+  if (purityPercentEl) {
+    purityPercentEl.textContent = purity === null ? '--%' : `${purity}%`;
+    purityPercentEl.classList.toggle('warn', purity !== null && purity < 80 && purity >= 50);
+    purityPercentEl.classList.toggle('impure', purity !== null && purity < 50);
+  }
+  if (purityCountsEl) {
+    const { pureCount, impureCount } = alembicMachine.elixirPurity;
+    purityCountsEl.textContent = `${pureCount}P / ${impureCount}I`;
+  }
+
   if (harvestCompleteBadge) {
     harvestCompleteBadge.hidden = !allComplete;
   }
