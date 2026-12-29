@@ -20,16 +20,17 @@ const LEVELS = [
   },
   {
     id: 2,
-    name: 'Lantern Terrace',
-    desc: 'Warm stone lanterns illuminate ancient pine branches above a slate terrace.',
+    name: 'Dual Target Garden',
+    desc: 'Two vapor lanes, two flasks (Jade & Amber), complex pipes, 3 knot obstacles, and periodic EMP pulses.',
     skyTop: '#0b0c14',
     skyMid: '#15191d',
     skyBottom: '#21221b',
     empEnabled: true,
-    activeFlasks: ['jade', 'amber', 'blossom'],
-    activeSwitches: ['main', 'jade', 'amber', 'blossom'],
-    activeBranches: ['bough-bypass', 'bough-condenser', 'bough-riser', 'knot-amber'],
-    requiredAmounts: { jade: 10, amber: 10, blossom: 8 },
+    empInterval: 14,
+    activeFlasks: ['jade', 'amber'],
+    activeSwitches: ['main', 'jade', 'amber'],
+    activeBranches: ['bough-condenser', 'bough-riser', 'knot-amber'],
+    requiredAmounts: { jade: 8, amber: 8, blossom: 8 },
   },
   {
     id: 3,
@@ -1120,7 +1121,9 @@ const alembicMachine = {
       playChime(280, 0.25);
     },
     reset() {
-      this.timeUntilPulse = this.pulseInterval;
+      const interval = getSelectedLevel().empInterval || this.pulseInterval;
+      this.pulseInterval = interval;
+      this.timeUntilPulse = interval;
       this.lockRemaining = 0;
       this.lockedSwitchId = null;
       this.lastUsedSwitchId = 'main';
