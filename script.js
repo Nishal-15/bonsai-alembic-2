@@ -879,7 +879,7 @@ const alembicMachine = {
       this.pipes.condenserFeed.active = (jadeOn || amberOn) && !blocked('condenserFeed');
       this.pipes.condenserOut.active = jadeOn || amberOn;
       this.pipes.jadeDrop.active = jadeOn;
-      this.pipes.amberSpan.active = amberOn;
+      this.pipes.amberSpan.active = amberOn && !blocked('amberSpan');
       this.pipes.amberDrop.active = amberOn;
       this.pipes.bypassRiser.active = blossomOn;
       this.pipes.bypassSpan.active = blossomOn && !blocked('bypassSpan');
@@ -1680,9 +1680,20 @@ const bonsaiCanopy = {
       name: 'Lower Root Vine',
       start: { x: 572, y: 408 },
       ctrl: { x: 618, y: 416 },
-      end: { x: 652, y: 424 },
+      end: { x: 648, y: 424 },
       cutPoint: { x: 610, y: 416 },
       blocksPipeIds: ['riser'],
+      pruned: false,
+    },
+    {
+      id: 'knot-amber',
+      name: 'Amber Pipe Knot',
+      isStandaloneKnot: true,
+      start: { x: 803, y: 405 },
+      ctrl: { x: 803, y: 414 },
+      end: { x: 803, y: 414 },
+      cutPoint: { x: 803, y: 414 },
+      blocksPipeIds: ['amberSpan'],
       pruned: false,
     },
   ],
@@ -1764,35 +1775,55 @@ const bonsaiCanopy = {
       const isSelected = this.selectedBranchId === branch.id;
       const isHovered = this.hoveredBranchId === branch.id;
 
-      // Overgrown woody bough
-      context.strokeStyle = isSelected ? '#7c5d3f' : '#4f3a29';
-      context.lineWidth = isSelected || isHovered ? 7 : 5.5;
-      context.lineCap = 'round';
-      context.beginPath();
-      context.moveTo(branch.start.x, branch.start.y);
-      context.quadraticCurveTo(branch.ctrl.x, branch.ctrl.y, branch.end.x, branch.end.y);
-      context.stroke();
-
-      // Wild foliage tufts along the overgrown branch
-      const tufts = [
-        { x: branch.ctrl.x - 10, y: branch.ctrl.y - 3, rx: 14, ry: 8 },
-        { x: (branch.ctrl.x + branch.end.x) / 2, y: (branch.ctrl.y + branch.end.y) / 2, rx: 13, ry: 7 },
-        { x: branch.end.x - 4, y: branch.end.y - 2, rx: 12, ry: 8 },
-      ];
-      for (const tuft of tufts) {
-        context.fillStyle = isSelected ? '#3c6e49' : '#2a4d34';
+      // Overgrown woody bough (unless standalone pipe knot)
+      if (!branch.isStandaloneKnot) {
+        context.strokeStyle = isSelected ? '#7c5d3f' : '#4f3a29';
+        context.lineWidth = isSelected || isHovered ? 7 : 5.5;
+        context.lineCap = 'round';
         context.beginPath();
-        context.ellipse(tuft.x, tuft.y, tuft.rx, tuft.ry, 0.2, 0, Math.PI * 2);
-        context.fill();
+        context.moveTo(branch.start.x, branch.start.y);
+        context.quadraticCurveTo(branch.ctrl.x, branch.ctrl.y, branch.end.x, branch.end.y);
+        context.stroke();
+
+        // Wild foliage tufts along the overgrown branch
+        const tufts = [
+          { x: branch.ctrl.x - 10, y: branch.ctrl.y - 3, rx: 14, ry: 8 },
+          { x: (branch.ctrl.x + branch.end.x) / 2, y: (branch.ctrl.y + branch.end.y) / 2, rx: 13, ry: 7 },
+          { x: branch.end.x - 4, y: branch.end.y - 2, rx: 12, ry: 8 },
+        ];
+        for (const tuft of tufts) {
+          context.fillStyle = isSelected ? '#3c6e49' : '#2a4d34';
+          context.beginPath();
+          context.ellipse(tuft.x, tuft.y, tuft.rx, tuft.ry, 0.2, 0, Math.PI * 2);
+          context.fill();
+        }
       }
 
-      // Blockage pulse where branch tangles the pipe
+      // Gnarled branch knot obstacle wrapped around the pipe connection
+      const kx = branch.end.x;
+      const ky = branch.end.y;
+      context.fillStyle = isSelected ? '#6d4b32' : '#452e1e';
+      context.strokeStyle = '#2a1b11';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.ellipse(kx, ky, 9.5, 7.5, 0.35, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+
+      // Concentric knot grain & vine wrap around pipe
+      context.strokeStyle = '#8b6344';
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(kx, ky, 4.2, 0, Math.PI * 1.6);
+      context.stroke();
+
+      // Blockage pulse where knot chokes the pipe
       if (glowEnabled) {
         const pulse = 0.8 + Math.sin(t * 4) * 0.2;
-        context.strokeStyle = `rgba(232, 118, 96, ${(0.55 * pulse).toFixed(2)})`;
+        context.strokeStyle = `rgba(232, 118, 96, ${(0.6 * pulse).toFixed(2)})`;
         context.lineWidth = 2;
         context.beginPath();
-        context.arc(branch.end.x, branch.end.y, 10, 0, Math.PI * 2);
+        context.arc(kx, ky, 12, 0, Math.PI * 2);
         context.stroke();
       }
 
@@ -1850,7 +1881,7 @@ const syncPruneUI = () => {
   const remaining = bonsaiCanopy.overgrownBranches.filter((b) => !b.pruned).length;
   if (pruneStatusBadge) {
     pruneStatusBadge.textContent =
-      remaining > 0 ? `Overgrowth: ${remaining} left` : 'All Routes Clear';
+      remaining > 0 ? `Obstacles: ${remaining} left` : 'All Routes Clear';
     pruneStatusBadge.classList.toggle('clear', remaining === 0);
   }
   if (btnPruneSelected) {
