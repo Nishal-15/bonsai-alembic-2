@@ -461,35 +461,66 @@ body {
   pointer-events: auto;
 }
 
-.route-controls {
+.switch-controls {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 5px;
 }
 
-.route-btn {
+.switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(154, 198, 158, 0.28);
-  background: rgba(24, 42, 34, 0.85);
-  color: var(--text-muted);
+  border: 1px solid rgba(180, 100, 92, 0.45);
+  background: rgba(38, 22, 22, 0.85);
+  color: #cfb4b0;
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
 }
 
-.route-btn:hover {
-  border-color: var(--accent-jade-bright);
-  color: var(--text-main);
-}
-
-.route-btn.active {
+.switch-btn:hover {
+  transform: translateY(-1px);
   border-color: var(--accent-gold);
+}
+
+.switch-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.switch-btn kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: inherit;
+  font-size: 0.68rem;
+  color: var(--accent-gold);
+}
+
+.switch-state {
+  font-style: normal;
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  opacity: 0.9;
+}
+
+.switch-btn.active {
+  border-color: var(--accent-jade-bright);
   background: linear-gradient(180deg, #3c7552, #285239);
   color: #f6fbf3;
+}
+
+.switch-btn.inactive {
+  border-color: rgba(212, 104, 96, 0.55);
+  background: rgba(54, 24, 24, 0.82);
+  color: #d8a6a0;
 }
 
 .stage-banner p {

@@ -160,13 +160,21 @@
         </header>
 
         <div class="stage-banner">
-          <div class="route-controls" role="group" aria-label="Vapor pipe routes">
-            <button class="route-btn active" data-route="all" type="button">All Routes</button>
-            <button class="route-btn" data-route="jade" type="button">Jade Route</button>
-            <button class="route-btn" data-route="amber" type="button">Amber Route</button>
-            <button class="route-btn" data-route="blossom" type="button">Blossom Bypass</button>
+          <div class="switch-controls" role="group" aria-label="Vapor direction switches">
+            <button class="switch-btn active" data-switch="main" type="button">
+              <kbd>1</kbd><span>Main</span><em class="switch-state">ACTIVE</em>
+            </button>
+            <button class="switch-btn active" data-switch="jade" type="button">
+              <kbd>2</kbd><span>Jade</span><em class="switch-state">ACTIVE</em>
+            </button>
+            <button class="switch-btn active" data-switch="amber" type="button">
+              <kbd>3</kbd><span>Amber</span><em class="switch-state">ACTIVE</em>
+            </button>
+            <button class="switch-btn active" data-switch="blossom" type="button">
+              <kbd>4</kbd><span>Bypass</span><em class="switch-state">ACTIVE</em>
+            </button>
           </div>
-          <span class="stage-tag">Select a vapor route or click pipe valves to toggle active / inactive</span>
+          <span class="stage-tag">Click switches or press 1–4 / Arrows + Space to control vapor direction</span>
         </div>
       </section>
     </div>

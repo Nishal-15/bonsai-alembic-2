@@ -161,7 +161,6 @@ const screens = document.querySelectorAll('.screen');
 const selectedLevelBadge = document.getElementById('selected-level-badge');
 const levelGrid = document.getElementById('level-grid');
 const activeLevelName = document.getElementById('active-level-name');
-const activeLevelDesc = document.getElementById('active-level-desc');
 
 const toggleSfx = document.getElementById('toggle-sfx');
 const rangeVolume = document.getElementById('range-volume');
@@ -179,9 +178,6 @@ const updateLevelDisplays = () => {
   }
   if (activeLevelName) {
     activeLevelName.textContent = `${level.id}. ${level.name}`;
-  }
-  if (activeLevelDesc) {
-    activeLevelDesc.textContent = level.desc;
   }
 };
 
@@ -765,7 +761,7 @@ const samplePolyline = (points, progress) => {
 
 const alembicMachine = {
   vaporInput: {
-    x: 656,
+    x: 648,
     y: 468,
     radius: 21,
     draw(context, t, glowEnabled) {
@@ -801,7 +797,7 @@ const alembicMachine = {
 
       // Simmering bubbles
       for (let i = 0; i < 3; i += 1) {
-        const progress = ((t * 0.9 + i * 0.33) % 1);
+        const progress = (t * 0.9 + i * 0.33) % 1;
         const bx = x - 6 + i * 6;
         const by = y + 12 - progress * 20;
         context.fillStyle = `rgba(210, 248, 224, ${(1 - progress) * 0.75})`;
@@ -822,112 +818,159 @@ const alembicMachine = {
     },
   },
 
-  branchingPipes: {
-    copperColor: '#b9894c',
-    highlightColor: '#e2ba7a',
-    hoveredValveId: null,
-    routes: [
-      {
-        id: 'main',
-        points: [
-          { x: 656, y: 442 },
-          { x: 656, y: 394 },
-          { x: 714, y: 394 },
-        ],
-        valve: { id: 'main', x: 656, y: 394, open: true },
-        particleColor: 'rgba(154, 244, 194, 0.92)',
-        glowColor: 'rgba(116, 228, 166, 0.45)',
+  pipeNetwork: {
+    selectedRoute: 'all',
+    hoveredPipeId: null,
+    nodes: {
+      vaporInlet: { x: 648, y: 442 },
+      riserSplit: { x: 648, y: 394 },
+      condenserIn: { x: 704, y: 394 },
+      condenserOut: { x: 750, y: 414 },
+      jadeCorner: { x: 786, y: 414 },
+      jadeFlaskTop: { x: 786, y: 462 },
+      amberCorner: { x: 820, y: 414 },
+      amberFlaskTop: { x: 820, y: 463 },
+      bypassTopLeft: { x: 648, y: 356 },
+      bypassTopRight: { x: 852, y: 356 },
+      blossomFlaskTop: { x: 852, y: 464 },
+    },
+    pipes: {
+      riser: { id: 'riser', from: 'vaporInlet', to: 'riserSplit', active: true, hasValve: true },
+      condenserFeed: { id: 'condenserFeed', from: 'riserSplit', to: 'condenserIn', active: true, hasValve: true },
+      condenserOut: { id: 'condenserOut', from: 'condenserOut', to: 'jadeCorner', active: true, hasValve: false },
+      jadeDrop: { id: 'jadeDrop', from: 'jadeCorner', to: 'jadeFlaskTop', active: true, hasValve: true },
+      amberSpan: { id: 'amberSpan', from: 'jadeCorner', to: 'amberCorner', active: true, hasValve: false },
+      amberDrop: { id: 'amberDrop', from: 'amberCorner', to: 'amberFlaskTop', active: true, hasValve: true },
+      bypassRiser: { id: 'bypassRiser', from: 'riserSplit', to: 'bypassTopLeft', active: true, hasValve: false },
+      bypassSpan: { id: 'bypassSpan', from: 'bypassTopLeft', to: 'bypassTopRight', active: true, hasValve: true },
+      bypassDrop: { id: 'bypassDrop', from: 'bypassTopRight', to: 'blossomFlaskTop', active: true, hasValve: false },
+    },
+    routes: {
+      jade: {
+        pipeIds: ['riser', 'condenserFeed', 'condenserOut', 'jadeDrop'],
+        particleColor: 'rgba(132, 238, 178, 0.94)',
+        glowColor: 'rgba(116, 224, 158, 0.48)',
       },
-      {
-        id: 'left',
-        points: [
-          { x: 762, y: 414 },
-          { x: 802, y: 414 },
-          { x: 802, y: 462 },
-        ],
-        valve: { id: 'left', x: 802, y: 414, open: true },
-        particleColor: 'rgba(132, 238, 178, 0.92)',
-        glowColor: 'rgba(116, 224, 158, 0.45)',
+      amber: {
+        pipeIds: ['riser', 'condenserFeed', 'condenserOut', 'amberSpan', 'amberDrop'],
+        particleColor: 'rgba(246, 198, 118, 0.94)',
+        glowColor: 'rgba(232, 174, 92, 0.48)',
       },
-      {
-        id: 'right',
-        points: [
-          { x: 762, y: 414 },
-          { x: 842, y: 414 },
-          { x: 842, y: 464 },
-        ],
-        valve: { id: 'right', x: 842, y: 414, open: true },
-        particleColor: 'rgba(246, 198, 118, 0.92)',
-        glowColor: 'rgba(232, 174, 92, 0.45)',
+      blossom: {
+        pipeIds: ['riser', 'bypassRiser', 'bypassSpan', 'bypassDrop'],
+        particleColor: 'rgba(242, 168, 198, 0.94)',
+        glowColor: 'rgba(226, 134, 174, 0.48)',
       },
-    ],
-    tJunction: { x: 782, y: 414 },
-    isRouteBlocked(routeIndex) {
-      if (!this.routes[0].valve.open) return true;
-      return !this.routes[routeIndex].valve.open;
+    },
+    selectRoute(routeKey) {
+      this.selectedRoute = routeKey;
+      const allPipes = Object.values(this.pipes);
+      if (routeKey === 'all') {
+        for (const pipe of allPipes) pipe.active = true;
+        return;
+      }
+      const targetIds = new Set(this.routes[routeKey]?.pipeIds || []);
+      for (const pipe of allPipes) {
+        pipe.active = targetIds.has(pipe.id);
+      }
+    },
+    isRouteFlowing(routeKey) {
+      const route = this.routes[routeKey];
+      if (!route) return false;
+      if (this.selectedRoute !== 'all' && this.selectedRoute !== routeKey) return false;
+      return route.pipeIds.every((id) => this.pipes[id]?.active);
+    },
+    getRoutePoints(routeKey) {
+      const route = this.routes[routeKey];
+      if (!route) return [];
+      const points = [];
+      for (let i = 0; i < route.pipeIds.length; i += 1) {
+        const pipe = this.pipes[route.pipeIds[i]];
+        if (!pipe) continue;
+        const start = this.nodes[pipe.from];
+        const end = this.nodes[pipe.to];
+        if (i === 0) points.push(start);
+        points.push(end);
+      }
+      return points;
+    },
+    getValvePosition(pipe) {
+      const start = this.nodes[pipe.from];
+      const end = this.nodes[pipe.to];
+      return {
+        x: (start.x + end.x) / 2,
+        y: (start.y + end.y) / 2,
+      };
     },
     draw(context, t, glowEnabled) {
       context.save();
       context.lineCap = 'round';
       context.lineJoin = 'round';
 
-      for (const route of this.routes) {
-        const path = route.points;
-        // Outer copper pipe
-        context.strokeStyle = this.copperColor;
-        context.lineWidth = 6;
-        context.beginPath();
-        context.moveTo(path[0].x, path[0].y);
-        for (let i = 1; i < path.length; i += 1) {
-          context.lineTo(path[i].x, path[i].y);
-        }
-        context.stroke();
+      const pipeList = Object.values(this.pipes);
 
-        // Inner highlight
-        context.strokeStyle = this.highlightColor;
-        context.lineWidth = 1.6;
-        context.stroke();
+      // Draw inactive pipes first, then active pipes on top
+      for (const passActive of [false, true]) {
+        for (const pipe of pipeList) {
+          if (pipe.active !== passActive) continue;
+          const start = this.nodes[pipe.from];
+          const end = this.nodes[pipe.to];
+
+          context.strokeStyle = pipe.active ? '#c4904e' : '#43413d';
+          context.lineWidth = 5.5;
+          context.beginPath();
+          context.moveTo(start.x, start.y);
+          context.lineTo(end.x, end.y);
+          context.stroke();
+
+          context.strokeStyle = pipe.active ? '#e8c280' : '#65615b';
+          context.lineWidth = 1.5;
+          context.stroke();
+        }
       }
 
-      // T-junction fitting
-      context.fillStyle = '#d4a660';
-      context.beginPath();
-      context.arc(this.tJunction.x, this.tJunction.y, 4.5, 0, Math.PI * 2);
-      context.fill();
+      // Draw pipe junction fittings
+      for (const nodeKey of ['riserSplit', 'jadeCorner', 'amberCorner', 'bypassTopLeft', 'bypassTopRight']) {
+        const pt = this.nodes[nodeKey];
+        context.fillStyle = '#d4a660';
+        context.beginPath();
+        context.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+        context.fill();
+      }
 
-      // Interactive route valves (open vs blocked)
-      for (const route of this.routes) {
-        const { valve } = route;
-        const isHovered = this.hoveredValveId === valve.id;
+      // Draw interactive valves on pipes
+      for (const pipe of pipeList) {
+        if (!pipe.hasValve) continue;
+        const pos = this.getValvePosition(pipe);
+        const isHovered = this.hoveredPipeId === pipe.id;
 
         if (glowEnabled) {
           const pulse = 0.85 + Math.sin(t * 3) * 0.15;
-          context.fillStyle = valve.open
+          context.fillStyle = pipe.active
             ? `rgba(140, 212, 158, ${(0.28 * pulse).toFixed(2)})`
             : `rgba(224, 108, 100, ${(0.38 * pulse).toFixed(2)})`;
           context.beginPath();
-          context.arc(valve.x, valve.y, isHovered ? 13 : 10, 0, Math.PI * 2);
+          context.arc(pos.x, pos.y, isHovered ? 12 : 9, 0, Math.PI * 2);
           context.fill();
         }
 
-        context.fillStyle = valve.open ? '#3d7552' : '#7a2e2a';
+        context.fillStyle = pipe.active ? '#3d7552' : '#7a2e2a';
         context.strokeStyle = isHovered ? '#f0d890' : '#d4a660';
-        context.lineWidth = isHovered ? 2.2 : 1.6;
+        context.lineWidth = isHovered ? 2.2 : 1.5;
         context.beginPath();
-        context.arc(valve.x, valve.y, 6, 0, Math.PI * 2);
+        context.arc(pos.x, pos.y, 5.5, 0, Math.PI * 2);
         context.fill();
         context.stroke();
 
-        // Valve handle crossbar (horizontal = open, vertical = blocked)
         context.strokeStyle = '#eef5e9';
-        context.lineWidth = 1.6;
+        context.lineWidth = 1.5;
         context.beginPath();
-        if (valve.open) {
-          context.moveTo(valve.x - 3.5, valve.y);
-          context.lineTo(valve.x + 3.5, valve.y);
+        if (pipe.active) {
+          context.moveTo(pos.x - 3, pos.y);
+          context.lineTo(pos.x + 3, pos.y);
         } else {
-          context.moveTo(valve.x, valve.y - 3.5);
-          context.lineTo(valve.x, valve.y + 3.5);
+          context.moveTo(pos.x, pos.y - 3);
+          context.lineTo(pos.x, pos.y + 3);
         }
         context.stroke();
       }
@@ -937,16 +980,17 @@ const alembicMachine = {
   },
 
   vaporParticles: {
-    items: Array.from({ length: 24 }, (_, i) => ({
-      routeIndex: i % 3,
-      progress: ((i * 0.137) % 1),
-      speed: 0.24 + (i % 4) * 0.04,
-      radius: 2.3 + (i % 3) * 0.65,
+    routeKeys: ['jade', 'amber', 'blossom'],
+    items: Array.from({ length: 27 }, (_, i) => ({
+      routeKey: ['jade', 'amber', 'blossom'][i % 3],
+      progress: (i * 0.113) % 1,
+      speed: 0.18 + (i % 4) * 0.03,
+      radius: 2.3 + (i % 3) * 0.6,
       phase: i * 0.9,
     })),
     update(dt) {
       for (const p of this.items) {
-        if (!alembicMachine.branchingPipes.isRouteBlocked(p.routeIndex)) {
+        if (alembicMachine.pipeNetwork.isRouteFlowing(p.routeKey)) {
           p.progress = (p.progress + p.speed * dt) % 1;
         }
       }
@@ -958,20 +1002,24 @@ const alembicMachine = {
       }
 
       for (const p of this.items) {
-        const route = alembicMachine.branchingPipes.routes[p.routeIndex];
-        const pos = samplePolyline(route.points, p.progress);
-        const blocked = alembicMachine.branchingPipes.isRouteBlocked(p.routeIndex);
+        const net = alembicMachine.pipeNetwork;
+        if (net.selectedRoute !== 'all' && net.selectedRoute !== p.routeKey) continue;
+
+        const route = net.routes[p.routeKey];
+        const points = net.getRoutePoints(p.routeKey);
+        const pos = samplePolyline(points, p.progress);
+        const flowing = net.isRouteFlowing(p.routeKey);
         const shimmer = 0.78 + 0.22 * Math.sin(t * 4 + p.phase);
         const r = p.radius * shimmer;
 
         if (glowEnabled) {
-          context.fillStyle = blocked ? 'rgba(224, 128, 108, 0.35)' : route.glowColor;
+          context.fillStyle = flowing ? route.glowColor : 'rgba(224, 128, 108, 0.32)';
           context.beginPath();
-          context.arc(pos.x, pos.y, r * 2.4, 0, Math.PI * 2);
+          context.arc(pos.x, pos.y, r * 2.3, 0, Math.PI * 2);
           context.fill();
         }
 
-        context.fillStyle = blocked ? 'rgba(240, 162, 138, 0.85)' : route.particleColor;
+        context.fillStyle = flowing ? route.particleColor : 'rgba(240, 162, 138, 0.85)';
         context.beginPath();
         context.arc(pos.x, pos.y, r, 0, Math.PI * 2);
         context.fill();
@@ -982,9 +1030,9 @@ const alembicMachine = {
   },
 
   condensationChamber: {
-    x: 714,
+    x: 704,
     y: 374,
-    width: 48,
+    width: 46,
     height: 62,
     draw(context, t, glowEnabled) {
       const { x, y, width, height } = this;
@@ -997,13 +1045,13 @@ const alembicMachine = {
           6,
           centerX,
           y + height / 2,
-          46
+          44
         );
         chamberGlow.addColorStop(0, 'rgba(128, 212, 224, 0.28)');
         chamberGlow.addColorStop(1, 'rgba(128, 212, 224, 0)');
         context.fillStyle = chamberGlow;
         context.beginPath();
-        context.arc(centerX, y + height / 2, 46, 0, Math.PI * 2);
+        context.arc(centerX, y + height / 2, 44, 0, Math.PI * 2);
         context.fill();
       }
 
@@ -1015,22 +1063,24 @@ const alembicMachine = {
 
       // Internal copper cooling coil
       context.strokeStyle = '#c89656';
-      context.lineWidth = 2.6;
+      context.lineWidth = 2.5;
       context.beginPath();
       for (let i = 0; i <= 24; i += 1) {
         const ratio = i / 24;
-        const cx = centerX + Math.sin(ratio * Math.PI * 6) * 12;
+        const cx = centerX + Math.sin(ratio * Math.PI * 6) * 11;
         const cy = y + 10 + ratio * (height - 20);
         if (i === 0) context.moveTo(cx, cy);
         else context.lineTo(cx, cy);
       }
       context.stroke();
 
-      // Falling condensation droplet inside chamber (pauses when main route is blocked)
-      const mainOpen = alembicMachine.branchingPipes.routes[0].valve.open;
-      const dropProgress = mainOpen ? ((t * 28) % (height - 24)) : (height - 24) * 0.5;
+      // Falling condensation droplet inside chamber
+      const condenserActive =
+        alembicMachine.pipeNetwork.pipes.riser.active &&
+        alembicMachine.pipeNetwork.pipes.condenserFeed.active;
+      const dropProgress = condenserActive ? ((t * 28) % (height - 24)) : (height - 24) * 0.5;
       const dropY = y + 14 + dropProgress;
-      context.fillStyle = mainOpen ? 'rgba(182, 244, 232, 0.85)' : 'rgba(182, 244, 232, 0.35)';
+      context.fillStyle = condenserActive ? 'rgba(182, 244, 232, 0.85)' : 'rgba(182, 244, 232, 0.35)';
       context.beginPath();
       context.arc(centerX + 8, dropY, 2.2, 0, Math.PI * 2);
       context.fill();
@@ -1045,6 +1095,7 @@ const alembicMachine = {
       context.fillStyle = '#9e743e';
       context.fillRect(x + 4, y - 4, width - 8, 5);
       context.fillRect(x + 4, y + height - 1, width - 8, 5);
+
       // Support leg down to deck
       context.fillStyle = '#3f3024';
       context.fillRect(centerX - 3, y + height + 4, 6, 63);
@@ -1053,13 +1104,14 @@ const alembicMachine = {
 
   outputFlasks: {
     flasks: [
-      { x: 802, y: 484, radius: 16, liquidColor: 'rgba(116, 224, 158, 0.72)', glowColor: 'rgba(116, 224, 158, 0.38)' },
-      { x: 842, y: 485, radius: 15, liquidColor: 'rgba(232, 174, 92, 0.72)', glowColor: 'rgba(232, 174, 92, 0.35)' },
+      { x: 786, y: 484, radius: 14, liquidColor: 'rgba(116, 224, 158, 0.75)', glowColor: 'rgba(116, 224, 158, 0.4)' },
+      { x: 820, y: 485, radius: 14, liquidColor: 'rgba(232, 174, 92, 0.75)', glowColor: 'rgba(232, 174, 92, 0.38)' },
+      { x: 852, y: 485, radius: 13, liquidColor: 'rgba(232, 144, 182, 0.75)', glowColor: 'rgba(232, 144, 182, 0.38)' },
     ],
     draw(context, t, glowEnabled) {
       // Wooden collection tray on the deck
       context.fillStyle = '#2d2018';
-      context.fillRect(780, 497, 82, 6);
+      context.fillRect(764, 497, 104, 6);
 
       for (let i = 0; i < this.flasks.length; i += 1) {
         const flask = this.flasks[i];
@@ -1072,13 +1124,13 @@ const alembicMachine = {
             2,
             flask.x,
             flask.y,
-            30 * pulse
+            28 * pulse
           );
           glow.addColorStop(0, flask.glowColor);
           glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
           context.fillStyle = glow;
           context.beginPath();
-          context.arc(flask.x, flask.y, 30 * pulse, 0, Math.PI * 2);
+          context.arc(flask.x, flask.y, 28 * pulse, 0, Math.PI * 2);
           context.fill();
         }
 
@@ -1109,14 +1161,14 @@ const alembicMachine = {
 const drawAlembicMachine = (context, t, dt) => {
   const glowEnabled = state.settings.glow;
   alembicMachine.vaporParticles.update(dt);
-  alembicMachine.branchingPipes.draw(context, t, glowEnabled);
+  alembicMachine.pipeNetwork.draw(context, t, glowEnabled);
   alembicMachine.vaporParticles.draw(context, t, glowEnabled);
   alembicMachine.vaporInput.draw(context, t, glowEnabled);
   alembicMachine.condensationChamber.draw(context, t, glowEnabled);
   alembicMachine.outputFlasks.draw(context, t, glowEnabled);
 };
 
-// Interactive canvas valve controls
+// Interactive canvas valve controls & route selector buttons
 const getCanvasCoords = (event) => {
   const rect = canvas.getBoundingClientRect();
   return {
@@ -1125,11 +1177,12 @@ const getCanvasCoords = (event) => {
   };
 };
 
-const findValveAt = (x, y) => {
-  for (const route of alembicMachine.branchingPipes.routes) {
-    const { valve } = route;
-    if (Math.hypot(x - valve.x, y - valve.y) <= 16) {
-      return valve;
+const findPipeValveAt = (x, y) => {
+  for (const pipe of Object.values(alembicMachine.pipeNetwork.pipes)) {
+    if (!pipe.hasValve) continue;
+    const pos = alembicMachine.pipeNetwork.getValvePosition(pipe);
+    if (Math.hypot(x - pos.x, y - pos.y) <= 15) {
+      return pipe;
     }
   }
   return null;
@@ -1137,25 +1190,37 @@ const findValveAt = (x, y) => {
 
 canvas.addEventListener('mousemove', (e) => {
   if (state.activeScreen !== 'play-screen') {
-    alembicMachine.branchingPipes.hoveredValveId = null;
+    alembicMachine.pipeNetwork.hoveredPipeId = null;
     canvas.style.cursor = 'default';
     return;
   }
   const { x, y } = getCanvasCoords(e);
-  const valve = findValveAt(x, y);
-  alembicMachine.branchingPipes.hoveredValveId = valve ? valve.id : null;
-  canvas.style.cursor = valve ? 'pointer' : 'default';
+  const pipe = findPipeValveAt(x, y);
+  alembicMachine.pipeNetwork.hoveredPipeId = pipe ? pipe.id : null;
+  canvas.style.cursor = pipe ? 'pointer' : 'default';
 });
 
 canvas.addEventListener('click', (e) => {
   if (state.activeScreen !== 'play-screen') return;
   const { x, y } = getCanvasCoords(e);
-  const valve = findValveAt(x, y);
-  if (valve) {
-    valve.open = !valve.open;
-    playChime(valve.open ? 620 : 320, 0.12);
+  const pipe = findPipeValveAt(x, y);
+  if (pipe) {
+    pipe.active = !pipe.active;
+    playChime(pipe.active ? 620 : 320, 0.12);
   }
 });
+
+const routeButtons = document.querySelectorAll('.route-btn');
+for (const btn of routeButtons) {
+  btn.addEventListener('click', () => {
+    const routeKey = btn.getAttribute('data-route') || 'all';
+    alembicMachine.pipeNetwork.selectRoute(routeKey);
+    for (const b of routeButtons) {
+      b.classList.toggle('active', b === btn);
+    }
+    playChime(587.33, 0.12);
+  });
+}
 
 const drawAtmosphere = (context, t, dt) => {
   if (!state.settings.particles) return;
