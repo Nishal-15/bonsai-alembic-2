@@ -561,6 +561,69 @@ body {
   font-size: 0.66rem;
 }
 
+.flask-temp {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #9ed8e6;
+  min-width: 30px;
+  text-align: right;
+}
+
+.flask-stat.hot {
+  border-color: #e8a44c;
+  background: rgba(58, 36, 16, 0.88);
+}
+
+.flask-stat.hot .flask-temp {
+  color: #f6c270;
+}
+
+.flask-stat.critical {
+  border-color: #e85a52;
+  background: rgba(68, 20, 20, 0.92);
+  animation: pulseWarn 650ms ease-in-out infinite alternate;
+}
+
+.flask-stat.critical .flask-temp {
+  color: #ff9c96;
+}
+
+.overheat-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(224, 92, 84, 0.24);
+  border: 1px solid #eb726a;
+  color: #ffb2ac;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  animation: pulseWarn 650ms ease-in-out infinite alternate;
+}
+
+.overheat-badge[hidden] {
+  display: none;
+}
+
+@keyframes pulseWarn {
+  from { opacity: 0.78; }
+  to { opacity: 1; }
+}
+
+.gameover-panel {
+  max-width: 440px;
+  border-color: rgba(232, 96, 88, 0.45);
+}
+
+.gameover-title {
+  color: #ffb0aa !important;
+}
+
+.gameover-summary {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
 .stage-banner {
   align-self: center;
   padding: 8px 16px;

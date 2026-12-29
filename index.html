@@ -159,24 +159,28 @@
               <span class="flask-label">Jade</span>
               <span class="flask-count">0/10</span>
               <div class="flask-bar"><div class="flask-fill jade"></div></div>
+              <span class="flask-temp">24°C</span>
             </div>
             <div class="flask-stat" data-flask="amber">
               <span class="flask-dot amber"></span>
               <span class="flask-label">Amber</span>
               <span class="flask-count">0/10</span>
               <div class="flask-bar"><div class="flask-fill amber"></div></div>
+              <span class="flask-temp">24°C</span>
             </div>
             <div class="flask-stat" data-flask="blossom">
               <span class="flask-dot blossom"></span>
               <span class="flask-label">Blossom</span>
               <span class="flask-count">0/8</span>
               <div class="flask-bar"><div class="flask-fill blossom"></div></div>
+              <span class="flask-temp">24°C</span>
             </div>
             <div class="purity-stat" aria-label="Elixir purity">
               <span class="purity-label">Purity</span>
               <strong id="purity-percent">--%</strong>
               <small id="purity-counts">0P / 0I</small>
             </div>
+            <span id="overheat-warning-badge" class="overheat-badge" hidden>OVERHEAT WARNING</span>
             <span id="harvest-complete-badge" class="harvest-badge" hidden>Harvest Complete!</span>
             <button id="btn-reset-flasks" class="hud-btn" type="button">Empty Flasks</button>
           </div>
@@ -205,6 +209,24 @@
             <button id="btn-regrow" class="prune-btn subtle" type="button" hidden>Regrow</button>
           </div>
           <span class="stage-tag">Click overgrown branches (or press P) to prune &bull; Press 1–4 for switches</span>
+        </div>
+      </section>
+      <!-- Overheat Game Over Screen -->
+      <section id="gameover-screen" class="screen" aria-label="Overheat Failure" hidden>
+        <div class="modal-panel gameover-panel">
+          <header class="panel-header">
+            <h2 class="gameover-title">Flask Overheated!</h2>
+            <p id="gameover-reason">A collection flask reached its critical temperature of 100°C.</p>
+          </header>
+
+          <p id="gameover-summary" class="gameover-summary">
+            Toggle switches 1–4 to pause active routes and let heated flasks cool down before they reach 100°C.
+          </p>
+
+          <footer class="panel-actions">
+            <button id="btn-gameover-menu" class="menu-btn subtle" type="button">Main Menu</button>
+            <button id="btn-gameover-retry" class="menu-btn primary" type="button">Retry Sanctuary</button>
+          </footer>
         </div>
       </section>
     </div>
